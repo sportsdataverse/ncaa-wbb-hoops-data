@@ -36,7 +36,6 @@ if [ "$branch" != main ] || [ -n "$(git status --porcelain --untracked-files=no)
   git status --short --untracked-files=no | head -20
   fail "checkout is on '$branch' or has tracked changes; refusing to run"
 fi
-git pull -q --ff-only 9>&- || fail "git pull --ff-only failed"
 export PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 
 push_main() {
@@ -47,6 +46,25 @@ push_main() {
   done
   return 1
 }
+
+# Sync with origin. An earlier run whose oracle push failed leaves its commit on local
+# main, and a plain `pull --ff-only` would then refuse on every later run once origin
+# moves. Replay and push those commits first -- but only this job's own: anything else
+# ahead of origin is not ours to push.
+git fetch -q origin main 9>&- || fail "git fetch failed"
+ahead=$(git log --format=%s origin/main..HEAD)
+if [ -n "$ahead" ]; then
+  if printf '%s\n' "$ahead" | grep -qv '^chore(ops): Torvik oracle for '; then
+    printf '%s\n' "$ahead"
+    fail "local main has commits ahead of origin that are not this job's oracle commits"
+  fi
+  git rebase -q --merge origin/main 9>&- \
+    || { git rebase --abort 2>/dev/null; fail "cannot replay a retained oracle commit"; }
+  push_main || fail "retained oracle commit still cannot be pushed"
+  echo "pushed $(printf '%s\n' "$ahead" | wc -l) retained oracle commit(s)"
+else
+  git merge -q --ff-only origin/main 9>&- || fail "fast-forward to origin/main failed"
+fi
 
 # Pre-season (November, before the new season's rosters land): nothing to build yet.
 ROSTERS="${LG}/team_rosters/parquet/ncaa_${LG}_team_rosters_${SEASON}.parquet"
