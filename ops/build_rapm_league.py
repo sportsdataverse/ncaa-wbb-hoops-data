@@ -284,7 +284,13 @@ def _data_file(league: str, dataset: str, season: "int | None" = None) -> Path:
     name = (
         f"{stem}_{dataset}_{season}.parquet" if season else f"{stem}_{dataset}.parquet"
     )
-    return _ROOT / repo / lg / dataset / "parquet" / name
+    # This repo's own league tree, whatever the checkout layout: the droplet keeps the
+    # repos flat under /mnt/sdv_repos, where the sibling path below does not exist.
+    # The local workspace and CI (whose checkout `path:` mirrors it) resolve to the
+    # same file either way.
+    own = _HERE.parent / lg
+    base = own if own.is_dir() else _ROOT / repo / lg
+    return base / dataset / "parquet" / name
 
 
 def _fail(season: int, reason: str) -> None:
