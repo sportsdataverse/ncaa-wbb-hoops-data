@@ -16,11 +16,12 @@ women's under ``/ncaaw/``). ``trank.php?csv=1`` answers HTTP 200 with HTML, so e
 response is header-checked for ``adjoe`` before it is used.
 
 Transport: Torvik answers HTTP 403 to the droplet's datacenter IP (2026-12-02), so the
-fetch goes through a proxy when one is configured -- ProxyBonanza first (the
-``PROXY_ENDPOINT`` / ``PROXY_KEY`` / ``PROXY_PKG`` pool, via sdv-py's
-``scrape.stats.proxy.load_proxies``), then Decodo US residential
+fetch goes through a proxy when one is configured -- Decodo US residential first
 (``DECODO_USER_NAME`` / ``DECODO_PASSWORD``, ports ``us.decodo.com:10001-10050``),
-up to ``TRIES_PER_VENDOR`` proxies each. With neither configured it fetches directly,
+then ProxyBonanza (the ``PROXY_ENDPOINT`` / ``PROXY_KEY`` / ``PROXY_PKG`` pool, via
+sdv-py's ``scrape.stats.proxy.load_proxies``), up to ``TRIES_PER_VENDOR`` proxies
+each. ProxyBonanza's datacenter IPs got the same 403 on 2026-12-02; it stays as the
+second vendor in case that changes. With neither configured it fetches directly,
 which works from a residential network. Credentials are read from the environment
 and never printed; a failure names only the vendor and the proxy host and port.
 
@@ -250,7 +251,7 @@ def _get(url: str, proxy: "str | None") -> str:
 def fetch(league: str, season: int) -> str:
     """Download one season's CSV through the first proxy that returns real CSV."""
     url = _BASE[league].format(year=season)
-    vendors = [("proxybonanza", _bonanza_proxies()), ("decodo", _decodo_proxies())]
+    vendors = [("decodo", _decodo_proxies()), ("proxybonanza", _bonanza_proxies())]
     for name, pool in vendors:
         if not pool:
             print(

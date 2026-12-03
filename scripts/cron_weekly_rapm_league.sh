@@ -11,7 +11,7 @@
 #      and never lowered here. Anything else (fetch, crash, push) exits 1 -> cron_alert.
 #
 # Torvik is fetched once per run (one static CSV). It answers 403 to the droplet's
-# datacenter IP, so the fetch goes through ProxyBonanza, then Decodo (credentials lifted
+# datacenter IP, so the fetch goes through Decodo, then ProxyBonanza (credentials lifted
 # from ~/.Renviron below, never echoed). The build reads only the committed data trees,
 # never stats.ncaa.org.
 #
