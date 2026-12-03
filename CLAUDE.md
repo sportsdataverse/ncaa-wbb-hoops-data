@@ -13,7 +13,10 @@ Pipeline: `stats.ncaa.org -> ncaa-wbb-hoops-raw -> ncaa-wbb-hoops-data [HERE]
 **The `-raw` / `-data` split is load-bearing: never mix them.** This repo is
 **fully offline** — it reads a sibling `ncaa-wbb-hoops-raw` checkout (or
 `NCAA_WBB_RAW_ROOT`) and never scrapes `stats.ncaa.org`. If you find yourself
-wanting to fetch a page here, the work belongs in `-raw` instead.
+wanting to fetch a page here, the work belongs in `-raw` instead. One exception:
+`ops/refresh_torvik_oracle.py` (run weekly by `scripts/cron_weekly_rapm_league.sh`)
+fetches one static Torvik ratings CSV for the league-RAPM oracle. Torvik is not a
+`-raw` source, and every capture is committed under `ops/oracle/`.
 
 `README.md` carries the nine-dataset table (six direct extracts of a parsed-JSON
 key, three derived from other datasets), the format policy, and the run order.

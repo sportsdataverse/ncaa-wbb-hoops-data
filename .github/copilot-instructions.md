@@ -12,7 +12,9 @@ Pipeline: `stats.ncaa.org -> ncaa-wbb-hoops-raw -> ncaa-wbb-hoops-data [HERE] ->
 **This repo reshapes; it does not scrape.** It is fully offline — it reads a
 sibling `ncaa-wbb-hoops-raw` checkout (or `NCAA_WBB_RAW_ROOT`) and never hits
 `stats.ncaa.org`. Wanting to fetch a page here means the work belongs in
-`-raw`. Never mix the two stages.
+`-raw`. Never mix the two stages. The one exception is the weekly Torvik ratings
+CSV that `ops/refresh_torvik_oracle.py` fetches for the league-RAPM oracle
+(each capture committed under `ops/oracle/`).
 
 Input state: the capture campaign is COMPLETE. The sibling raw repo holds
 93,884 captured bundles and 93,884 parsed `wbb/json/` payloads across seasons
