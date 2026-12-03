@@ -10,8 +10,10 @@
 #      season the 3-season pool is thin and a gate is expected to fail; floors are frozen
 #      and never lowered here. Anything else (fetch, crash, push) exits 1 -> cron_alert.
 #
-# Torvik is fetched once per run (one static CSV). The build reads only the committed
-# data trees, never stats.ncaa.org.
+# Torvik is fetched once per run (one static CSV). It answers 403 to the droplet's
+# datacenter IP, so the fetch goes through Decodo, then ProxyBonanza (credentials lifted
+# from ~/.Renviron below, never echoed). The build reads only the committed data trees,
+# never stats.ncaa.org.
 #
 # Cron (droplet, ET): 30 16 * 1-4,11-12 1 -- Monday afternoon, after the 07:50
 # cron_publish_current.sh run, 30 minutes after the mbb twin.
@@ -25,6 +27,23 @@ M=$((10#$(date +%m))); SEASON=$(date +%Y); [ "$M" -ge 8 ] && SEASON=$((SEASON + 
 SEASON="${1:-$SEASON}"
 echo "=== cron_weekly_rapm_league ${LG} ${SEASON} $(date -u +%FT%TZ)"
 fail() { echo "::error ::$*"; echo "EXIT=1"; exit 1; }
+
+# Proxy credentials live in ~/.Renviron, which only R loads -- lift them here (the same
+# block as hoopR-nba-stats-data's nightly scripts). Never echoed. An already-set value wins.
+for f in "${HOME}/.Renviron" "${HOME}/Documents/.Renviron"; do
+  [ -f "${f}" ] || continue
+  for v in PROXY_ENDPOINT PROXY_KEY PROXY_PKG DECODO_USER_NAME DECODO_PASSWORD; do
+    if [ -z "${!v:-}" ]; then
+      val="$(sed -nE "s/^[[:space:]]*${v}[[:space:]]*=[[:space:]]*//p" "${f}" \
+             | head -1 | tr -d '\r' | sed -E 's/[[:space:]]+$//')"
+      # Strip one matching pair of outer quotes, as R does; quotes inside the value stay.
+      case "${val}" in
+        \"*\" | \'*\') val="${val:1:${#val}-2}" ;;
+      esac
+      [ -n "${val}" ] && export "${v}=${val}"
+    fi
+  done
+done
 
 # Hold the git_pull sweep's lock for the whole run, as cron_publish_current.sh does: the
 # sweep would autostash the oracle edit, and the build should not see the tree move.
