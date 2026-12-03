@@ -15,6 +15,15 @@ Source: the static per-year CSV (``https://barttorvik.com/<year>_team_results.cs
 women's under ``/ncaaw/``). ``trank.php?csv=1`` answers HTTP 200 with HTML, so every
 response is header-checked for ``adjoe`` before it is used.
 
+Transport: Torvik answers HTTP 403 to the droplet's datacenter IP (2026-12-02), so the
+fetch goes through a proxy when one is configured -- ProxyBonanza first (the
+``PROXY_ENDPOINT`` / ``PROXY_KEY`` / ``PROXY_PKG`` pool, via sdv-py's
+``scrape.stats.proxy.load_proxies``), then Decodo US residential
+(``DECODO_USER_NAME`` / ``DECODO_PASSWORD``, ports ``us.decodo.com:10001-10050``),
+up to ``TRIES_PER_VENDOR`` proxies each. With neither configured it fetches directly,
+which works from a residential network. Credentials are read from the environment
+and never printed; a failure names only the vendor and the proxy host and port.
+
 Refuses to write (exit 1) when the fetch fails or is not CSV, when fewer than
 ``MIN_MATCHED`` teams cross-walk (gate 3 needs 250 joined), or when a matched row has
 a null efficiency.
@@ -26,11 +35,14 @@ a null efficiency.
 from __future__ import annotations
 
 import argparse
+import os
+import random
 import re
 import sys
 import unicodedata
 import urllib.request
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 import polars as pl
 
@@ -190,15 +202,80 @@ def crosswalk(torvik_teams: "list[str]", ncaa_teams: "list[str]") -> "dict[str, 
     return pair
 
 
-def fetch(league: str, season: int) -> str:
-    """Download one season's CSV; raise unless it is really CSV."""
-    url = _BASE[league].format(year=season)
-    with urllib.request.urlopen(url, timeout=60) as r:  # noqa: S310 - fixed https host
+#: Proxies tried per vendor before moving on (one GET each).
+TRIES_PER_VENDOR = 3
+_DECODO_PORTS = range(10001, 10051)
+
+
+def _bonanza_proxies() -> "list[str]":
+    """ProxyBonanza pool URLs, or [] when PROXY_* is unset or the pool is unreachable."""
+    if not all(os.environ.get(v) for v in ("PROXY_ENDPOINT", "PROXY_KEY", "PROXY_PKG")):
+        return []
+    from sportsdataverse.scrape.stats.proxy import load_proxies
+
+    return [
+        f"http://{quote(str(p['login']), safe='')}:{quote(str(p['password']), safe='')}@{p['ip']}:{p['port']}"
+        for p in load_proxies()
+    ]
+
+
+def _decodo_proxies() -> "list[str]":
+    """Decodo US residential port URLs, or [] when DECODO_* is unset."""
+    user, pw = os.environ.get("DECODO_USER_NAME"), os.environ.get("DECODO_PASSWORD")
+    if not user or not pw:
+        return []
+    return [
+        f"http://{quote(user, safe='')}:{quote(pw, safe='')}@us.decodo.com:{port}"
+        for port in _DECODO_PORTS
+    ]
+
+
+def _hostport(proxy: str) -> str:
+    parts = urlsplit(proxy)
+    return f"{parts.hostname}:{parts.port}"
+
+
+def _get(url: str, proxy: "str | None") -> str:
+    handlers = (
+        [urllib.request.ProxyHandler({"http": proxy, "https": proxy})] if proxy else []
+    )
+    with urllib.request.build_opener(*handlers).open(url, timeout=60) as r:  # noqa: S310 - fixed https host
         body = r.read()
     text = body.decode("utf-8", "replace")
     if "adjoe" not in text[:200]:
-        raise RuntimeError(f"{url} is not CSV ({len(body)} bytes)")
+        raise RuntimeError(f"not CSV ({len(body)} bytes)")
     return text
+
+
+def fetch(league: str, season: int) -> str:
+    """Download one season's CSV through the first proxy that returns real CSV."""
+    url = _BASE[league].format(year=season)
+    vendors = [("proxybonanza", _bonanza_proxies()), ("decodo", _decodo_proxies())]
+    for name, pool in vendors:
+        if not pool:
+            print(
+                f"  {name}: no proxies (credentials unset or pool unreachable)",
+                flush=True,
+            )
+    vendors = [(name, pool) for name, pool in vendors if pool]
+    if not vendors:
+        print("  no proxy configured: fetching directly", flush=True)
+        return _get(url, None)  # a residential run
+    errors = []
+    for name, pool in vendors:
+        for proxy in random.sample(pool, min(TRIES_PER_VENDOR, len(pool))):
+            try:
+                text = _get(url, proxy)
+            except Exception as exc:  # noqa: BLE001 - try the next proxy
+                # str(exc) can embed the proxy URL; log only the class and status.
+                status = getattr(exc, "code", None)
+                err = f"{name} {_hostport(proxy)}: {type(exc).__name__}{f' {status}' if status else ''}"
+                print(f"  failed via {err}", flush=True)
+                errors.append(err)
+                continue
+            print(f"  fetched via {name} {_hostport(proxy)}", flush=True)
+            return text
+    raise RuntimeError(f"{url}: every proxy failed -- " + "; ".join(errors))
 
 
 def ncaa_teams(league: str, season: int) -> "list[str]":
