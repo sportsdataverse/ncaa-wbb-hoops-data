@@ -48,6 +48,10 @@ push_main() {
   return 1
 }
 
+# Pre-season (November, before the new season's rosters land): nothing to build yet.
+ROSTERS="${LG}/team_rosters/parquet/ncaa_${LG}_team_rosters_${SEASON}.parquet"
+[ -f "$ROSTERS" ] || { echo "HELD: no ${ROSTERS} yet; nothing to build"; echo "EXIT=0"; exit 0; }
+
 # 1. Oracle
 ORACLE="ops/oracle/ncaa_${LG}_torvik.parquet"
 uv run --quiet python ops/refresh_torvik_oracle.py --league "$LG" --season "$SEASON" 9>&- \
