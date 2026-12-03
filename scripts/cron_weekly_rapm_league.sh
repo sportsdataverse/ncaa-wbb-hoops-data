@@ -35,7 +35,7 @@ for f in "${HOME}/.Renviron" "${HOME}/Documents/.Renviron"; do
   for v in PROXY_ENDPOINT PROXY_KEY PROXY_PKG DECODO_USER_NAME DECODO_PASSWORD; do
     if [ -z "${!v:-}" ]; then
       val="$(sed -nE "s/^[[:space:]]*${v}[[:space:]]*=[[:space:]]*//p" "${f}" \
-             | head -1 | tr -d "\"'" | tr -d '\r')"
+             | head -1 | tr -d '\r' | sed -E 's/[[:space:]]+$//' | tr -d "\"'")"   # trim, then unquote, as R does
       [ -n "${val}" ] && export "${v}=${val}"
     fi
   done
