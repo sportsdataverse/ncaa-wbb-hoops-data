@@ -314,10 +314,23 @@ def torvik_rho(
     return (j.height, rho)
 
 
-def person_bridge(league: str) -> pl.DataFrame:
-    """(season, player_id) -> person_id across every local roster season."""
+def person_bridge(league: str, through: "int | None" = None) -> pl.DataFrame:
+    """(season, player_id) -> person_id across every local roster season through ``through``.
+
+    ``through`` defaults to the newest roster season on disk. A fixed
+    ``range(2010, 2027)`` left the live season (2027) out of the bridge, so
+    :func:`to_person` saw 0% coverage and refused every pooled 2027 build.
+    """
+    if through is None:
+        roster_dir = _data_file(league, "team_rosters", 2010).parent
+        years = [
+            int(tail)
+            for f in roster_dir.glob("*_team_rosters_*.parquet")
+            if (tail := f.stem.rsplit("_", 1)[-1]).isdigit()
+        ]
+        through = max(years, default=2026)
     frames = []
-    for season in range(2010, 2027):
+    for season in range(2010, through + 1):
         f = _data_file(league, "team_rosters", season)
         if f.is_file():
             frames.append(pl.read_parquet(f))
@@ -906,7 +919,7 @@ def main() -> int:
         f"{a.league} league-wide RAPM lambda={DEFAULT_RIDGE_LAMBDA} floor={floor}",
         flush=True,
     )
-    bridge = person_bridge(a.league)
+    bridge = person_bridge(a.league, max(seasons))
     cache: dict = {}
     ok, records = [], []
     for s in seasons:
