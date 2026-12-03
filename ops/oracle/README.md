@@ -24,3 +24,8 @@ Spearman(team_net, adjem) ≥ 0.89 on ≥ 250 joined teams (floors frozen from
 the observed 2026-08-24 sweep — min 0.9039 in the 2021 COVID season, all
 other seasons ≥ 0.9723; never lowered). Seasons 2011–2020 publish via the
 explicit `UNGATED_SEASONS` allowlist (no oracle exists), internal gates only.
+
+The live season is refreshed weekly in season by `scripts/cron_weekly_rapm_league.sh`,
+which runs `ops/refresh_torvik_oracle.py --league wbb --season <live>` (one static
+CSV, the same crosswalk as the sdv-py builder) and commits the oracle when it moves,
+so the oracle behind every live-season gate is in git.
