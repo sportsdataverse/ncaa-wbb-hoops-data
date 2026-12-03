@@ -315,13 +315,14 @@ def torvik_rho(
 
 
 def person_bridge(league: str, through: "int | None" = None) -> pl.DataFrame:
-    """(season, player_id) -> person_id across every local roster season through ``through``.
+    """(season, player_id) -> person_id for every roster season through ``through``.
 
     ``through`` defaults to the last completed season, ``max(SEASONS)``, so the
     callers that pass no bound (``rapm_se_calibration``, the leakage test) keep
-    the bridge they were fitted on. :func:`main` passes ``max(seasons)``, which
-    lets a live-season build (2027) reach that season's rosters; a fixed
-    ``range(2010, 2027)`` gave :func:`to_person` 0% coverage there.
+    the bridge they were fitted on. :func:`main` passes the later of that and
+    ``max(seasons)``, so a live-season build (2027) reaches that season's
+    rosters; a fixed ``range(2010, 2027)`` gave :func:`to_person` 0% coverage
+    there.
     """
     if through is None:
         through = max(SEASONS)
@@ -915,7 +916,9 @@ def main() -> int:
         f"{a.league} league-wide RAPM lambda={DEFAULT_RIDGE_LAMBDA} floor={floor}",
         flush=True,
     )
-    bridge = person_bridge(a.league, max(seasons))
+    # Never narrower than the completed seasons: a one-season historical rebuild
+    # keeps the bridge it was published with; only a live season widens it.
+    bridge = person_bridge(a.league, max(max(seasons), max(SEASONS)))
     cache: dict = {}
     ok, records = [], []
     for s in seasons:
