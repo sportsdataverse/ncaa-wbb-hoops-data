@@ -99,7 +99,7 @@ if [ "$brc" -eq 0 ] && [ -f "$OUT/ncaa_${LG}_rapm_league_${SEASON}.parquet" ]; t
   echo "published ncaa_${LG}_rapm_${SEASON}"
   echo "EXIT=0"; exit 0
 fi
-if grep -q "GATE FAIL" "$OUT/build.log"; then
+if [ "$brc" -eq 1 ] && grep -q "GATE FAIL" "$OUT/build.log"; then   # gates reject with rc 1
   echo "HELD: ${SEASON} failed a frozen gate ($(grep -m1 'GATE FAIL' "$OUT/build.log" | sed 's/^ *//')); nothing published"
   echo "EXIT=0"; exit 0
 fi
