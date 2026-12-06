@@ -143,32 +143,24 @@ def test_lineups_from_real_fixture_are_flat_and_keyed():
 
 
 def test_augment_pbp_flags_against_real_fixture():
-    """Locks the event_description grammar on real WBB events (2007 in the tree)."""
+    """sdv-py's NCAA columns on real WBB events: the qualifiers, free throws and team turnovers."""
     df = extract_family(_load_fixture(), "pbp", season=2025, contest_id="5722355")
 
-    for col in ("is_fastbreak", "is_paint", "is_from_turnover", "is_second_chance"):
-        assert df.schema[col] == pl.Boolean
-        assert df.get_column(col).null_count() == 0  # fill_null(False)
-        assert df.get_column(col).sum() > 0, f"{col}: never True on a real game"
+    for col in ("fast_break", "points_in_paint", "from_turnover", "second_chance"):
+        assert df.get_column(col).null_count() == 0
+        assert df.get_column(col).cast(pl.Int64).sum() > 0, f"{col}: never set on a real game"
 
-    # "<shooter>, ... made - <name>, assist"
-    assert df.get_column("assist_player").drop_nulls().len() > 0
+    # "<shooter>, ... made - <name>, assist": the assister is player_2
+    assert df.filter(pl.col("is_assisted") == True).get_column("player_2").null_count() == 0  # noqa: E712
     # "freethrow NofM" -> 1 <= ft_number <= ft_attempts
     ft = df.filter(pl.col("ft_number").is_not_null())
     assert ft.height > 0
     assert (ft.get_column("ft_number") >= 1).all()
     assert (ft.get_column("ft_number") <= ft.get_column("ft_attempts")).all()
-    # foul_class only takes the four documented values
-    assert set(df.get_column("foul_class").drop_nulls().unique().to_list()) <= {
-        "personal",
-        "offensive",
-        "technical",
-        "adminTechnical",
-    }
     # "Team, turnover shotclock team;" -- team turnovers are a subset of turnovers
     tt = df.filter(pl.col("is_team_turnover") == True)  # noqa: E712
     assert tt.height > 0
-    assert tt.get_column("turnover_type").null_count() == 0
+    assert tt.get_column("turnover_type_std").null_count() == 0
 
 
 def test_lineup_key_joins_the_pbp_derived_matchup_stints():
@@ -198,3 +190,30 @@ def test_lineup_key_joins_the_pbp_derived_matchup_stints():
         stints.get_column("away_lineup_key").to_list()
     )
     assert len(seen & known) / len(seen) > 0.8, "lineup_key join rate collapsed"
+
+
+def test_pbp_gets_sdvpy_ncaa_columns_from_old_parsed_rows():
+    # the fixture's parsed JSON predates sdv-py's qualifier columns: they are read from the text, and the
+    # descriptors and context follow, matching the raw tokens one for one
+    final = _load_fixture()
+    raw = pl.DataFrame(final["pbp"], infer_schema_length=None)
+    assert "points_in_paint" not in raw.columns
+    df = extract_family(final, "pbp", season=2025, contest_id="5722355")
+    d = pl.col("event_description")
+    for token, col in (("pointsinthepaint", "points_in_paint"), ("fastbreak", "fast_break"), (", assist", "is_assisted")):
+        assert df[col].cast(pl.Int64).sum() == df.select(d.str.contains(token).sum()).item() > 0, col
+    fouls = df.filter(pl.col("is_foul") == True)
+    assert fouls.height and fouls["foul_class"].null_count() == 0
+    assert {"possession_start_type", "is_and_one", "ft_trip_kind"} <= set(df.columns)
+    assert df.columns[: raw.width] == raw.columns  # the parsed columns keep their place, sdv-py's follow
+
+
+def test_pbp_parsed_without_game_id_gets_a_stand_in_that_never_leaks():
+    # parsed JSON written before sdv-py #1534 carries contest_id only
+    final = _load_fixture()
+    bare = {**final, "pbp": [{k: v for k, v in r.items() if k != "game_id"} for r in final["pbp"]]}
+    with_id = extract_family(final, "pbp", season=2025, contest_id="5722355")
+    without = extract_family(bare, "pbp", season=2025, contest_id="5722355")
+    assert "game_id" not in without.columns
+    assert without.equals(with_id.drop("game_id"))
+

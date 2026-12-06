@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 
 from ncaa_wbb_data_build._logging import get_logger
-from ncaa_wbb_data_build.build import build_season
+from ncaa_wbb_data_build.build import SeasonFailedError, build_season
 from ncaa_wbb_data_build.config import REGISTRY
 
 log = get_logger()
@@ -13,16 +13,25 @@ log = get_logger()
 
 def _build(args: argparse.Namespace) -> int:
     datasets = list(REGISTRY) if args.dataset == "all" else [args.dataset]
+    refused: list[str] = []
     for dataset in datasets:
-        df = build_season(
-            dataset,
-            args.season,
-            base=args.base,
-            raw_root=args.raw_root,
-            publish_release=args.publish,
-            dry_run=args.dry_run,
-        )
+        try:
+            df = build_season(
+                dataset,
+                args.season,
+                base=args.base,
+                raw_root=args.raw_root,
+                publish_release=args.publish,
+                dry_run=args.dry_run,
+            )
+        except SeasonFailedError as e:  # one refused dataset must not hide the rest
+            log.error("%s", e)
+            refused.append(dataset)
+            continue
         log.info("%s %s: season complete -- %d rows", dataset, args.season, df.height)
+    if refused:
+        log.error("%s: refused (too many failed games): %s", args.season, ", ".join(refused))
+        return 1
     return 0
 
 
