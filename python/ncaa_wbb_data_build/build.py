@@ -16,6 +16,7 @@ requirement just to ``import ncaa_wbb_data_build.build``).
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -115,6 +116,11 @@ def build_season(
     return out
 
 
+def _max_failed_fraction() -> float:
+    """The share of a season's games that may fail to extract (``NCAA_BUILD_MAX_FAILED_FRACTION``, 0.005)."""
+    return float(os.environ.get("NCAA_BUILD_MAX_FAILED_FRACTION", "0.005"))
+
+
 def _build_direct(
     dataset: str, family: str, season: int, root: str | Path
 ) -> pl.DataFrame:
@@ -171,6 +177,14 @@ def _build_direct(
             season,
             failed,
             len(contest_ids),
+        )
+    # a few broken games are skipped; more is a systematic failure (an sdv-py change the pbp columns cannot
+    # take), and publishing the rest would ship a season with a hole in it
+    limit = max(1, int(len(contest_ids) * _max_failed_fraction()))
+    if failed > limit:
+        raise RuntimeError(
+            f"{dataset} {season}: {failed}/{len(contest_ids)} games failed to extract, over the "
+            f"{limit}-game limit (NCAA_BUILD_MAX_FAILED_FRACTION); nothing written"
         )
     if not frames:
         log.warning("%s %s: 0 games extracted; nothing written", dataset, season)

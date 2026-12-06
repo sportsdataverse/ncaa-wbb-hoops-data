@@ -206,3 +206,14 @@ def test_pbp_gets_sdvpy_ncaa_columns_from_old_parsed_rows():
     assert fouls.height and fouls["foul_class"].null_count() == 0
     assert {"possession_start_type", "is_and_one", "ft_trip_kind"} <= set(df.columns)
     assert df.columns[: raw.width] == raw.columns  # the parsed columns keep their place, sdv-py's follow
+
+
+def test_pbp_parsed_without_game_id_gets_a_stand_in_that_never_leaks():
+    # parsed JSON written before sdv-py #1534 carries contest_id only
+    final = _load_fixture()
+    bare = {**final, "pbp": [{k: v for k, v in r.items() if k != "game_id"} for r in final["pbp"]]}
+    with_id = extract_family(final, "pbp", season=2025, contest_id="5722355")
+    without = extract_family(bare, "pbp", season=2025, contest_id="5722355")
+    assert "game_id" not in without.columns
+    assert without.equals(with_id.drop("game_id"))
+

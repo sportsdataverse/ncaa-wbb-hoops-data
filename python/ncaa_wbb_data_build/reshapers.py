@@ -119,7 +119,7 @@ def _augment_pbp(frame: pl.DataFrame, contest_id: str) -> pl.DataFrame:
     ``second_chance``, ``is_from_turnover`` ``from_turnover``, ``ft_awarded`` ``free_throws_awarded``,
     ``assist_player`` ``player_2`` with ``is_assisted``, ``turnover_type`` ``turnover_subtype``.
     """
-    if "event_description" not in frame.columns or frame.is_empty():
+    if frame.is_empty():
         return frame
     # the builder keys its windows on game_id; parsed JSON before sdv-py #1534 carries contest_id only
     stand_in = "game_id" not in frame.columns

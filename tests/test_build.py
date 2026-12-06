@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 from ncaa_wbb_data_build import reshapers
 from ncaa_wbb_data_build.build import build_season
@@ -95,3 +96,16 @@ def test_build_season_skips_one_bad_game_not_whole_season(tmp_path: Path, monkey
     )
     assert out.height == good_games_height
     assert bad_cid not in out.get_column("contest_id").to_list()
+
+
+def test_build_season_refuses_a_season_where_most_games_fail(tmp_path: Path, monkeypatch):
+    """Past the failure limit the season raises before anything is written, not publishes a hole."""
+
+    def _broken_extract(final, family, **kwargs):
+        raise ValueError("simulated systematic failure")
+
+    monkeypatch.setattr(reshapers, "extract_family", _broken_extract)
+    with pytest.raises(RuntimeError, match="games failed to extract"):
+        build_season("pbp", 2025, base=tmp_path, raw_root=RAW_ROOT)
+    assert not any(tmp_path.rglob("*.parquet"))
+
