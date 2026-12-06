@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
+from sportsdataverse.mbb.mbb_ncaa_descriptors import add_ncaa_pbp_columns
 
 
 def _dig(d: Any, *keys: str) -> Any:
@@ -105,54 +106,27 @@ def _flatten_lineup_row(r: dict) -> "dict[str, Any]":
     return out
 
 
-def _augment_pbp(frame: pl.DataFrame) -> pl.DataFrame:
-    """Additive flag/detail columns parsed from ``event_description``.
+def _augment_pbp(frame: pl.DataFrame, contest_id: str) -> pl.DataFrame:
+    """sdv-py's NCAA play columns on one game's parsed rows (``add_ncaa_pbp_columns``).
 
-    The description carries a semi-structured grammar (surveyed on the full
-    2026 MBB season, 3.07M events, and re-verified against the real WBB
-    fixture games -- the grammar is identical across both leagues):
-    semicolon tags on shots/FTs
-    (``fastbreak;2ndchance;fromturnover;pointsinthepaint;``), ``NofM`` on free
-    throws, ``foul <class> <qualifiers;>`` on fouls, ``turnover <subtype>``,
-    ``timeout <kind>``, challenge ``accepted``/``rejected``, and a trailing
-    ``- <name>, assist`` on assisted makes. Everything here is additive --
-    no existing column changes.
+    The vendor qualifiers (``points_in_paint``, ``from_turnover``, ``second_chance``, ``fast_break``,
+    ``foul_subtype``, ...), the shared descriptors (``ft_number`` / ``ft_attempts``, ``foul_class``,
+    ``is_shooting_foul``, ``is_one_and_one``, ``foul_tech_class``, ``turnover_type_std``, ``is_assisted``,
+    ``timeout_type``, ``challenge_outcome``, ...) and the possession context, the same columns sdv-py's
+    ``parse_ncaa_bb_game_pbp`` gives. Rows parsed before sdv-py added the qualifiers get them from
+    ``event_description`` first. The columns this module used to parse itself are covered under sdv-py's
+    names: ``is_paint`` is ``points_in_paint``, ``is_fastbreak`` ``fast_break``, ``is_second_chance``
+    ``second_chance``, ``is_from_turnover`` ``from_turnover``, ``ft_awarded`` ``free_throws_awarded``,
+    ``assist_player`` ``player_2`` with ``is_assisted``, ``turnover_type`` ``turnover_subtype``.
     """
-    if "event_description" not in frame.columns:
+    if "event_description" not in frame.columns or frame.is_empty():
         return frame
-    d = pl.col("event_description")
-    return frame.with_columns(
-        # shot/FT context tags (False when absent -- aggregation-ready)
-        d.str.contains("fastbreak").fill_null(False).alias("is_fastbreak"),
-        d.str.contains("fromturnover").fill_null(False).alias("is_from_turnover"),
-        d.str.contains("pointsinthepaint").fill_null(False).alias("is_paint"),
-        d.str.contains("2ndchance").fill_null(False).alias("is_second_chance"),
-        d.str.extract(r" - ([^,]+), assist", 1).alias("assist_player"),
-        # free throws: "freethrow NofM"
-        d.str.extract(r"freethrow (\d)of\d", 1).cast(pl.Int64).alias("ft_number"),
-        d.str.extract(r"freethrow \dof(\d)", 1).cast(pl.Int64).alias("ft_attempts"),
-        # fouls: "foul <class> <qualifiers;>"
-        d.str.extract(r"foul (personal|offensive|technical|adminTechnical)", 1).alias(
-            "foul_class"
-        ),
-        d.str.contains("shooting;").fill_null(False).alias("is_shooting_foul"),
-        d.str.contains("looseball").fill_null(False).alias("is_looseball_foul"),
-        d.str.contains("oneandone").fill_null(False).alias("is_one_and_one"),
-        d.str.contains("flagrant").fill_null(False).alias("is_flagrant"),
-        d.str.extract(
-            r"(benchclassb|coachclassb|classa|classb|administrative|contactdeadball)", 1
-        ).alias("foul_tech_class"),
-        d.str.extract(r"(\d)freethrow", 1).cast(pl.Int64).alias("ft_awarded"),
-        # turnovers: "turnover <subtype>" (+ team marker)
-        d.str.extract(r"turnover (\w+)", 1).alias("turnover_type"),
-        (d.str.contains("turnover") & d.str.contains(" team;"))
-        .fill_null(False)
-        .alias("is_team_turnover"),
-        d.str.extract(r"timeout (\w+)", 1).alias("timeout_type"),
-        d.str.extract(r"headcoachchallenge \w+ (accepted|rejected)", 1).alias(
-            "challenge_outcome"
-        ),
-    )
+    # the builder keys its windows on game_id; parsed JSON before sdv-py #1534 carries contest_id only
+    stand_in = "game_id" not in frame.columns
+    if stand_in:
+        frame = frame.with_columns(pl.lit(contest_id, dtype=pl.Utf8).alias("game_id"))
+    out = add_ncaa_pbp_columns(frame)
+    return out.drop("game_id") if stand_in else out
 
 
 def extract_family(
@@ -176,7 +150,7 @@ def extract_family(
         return pl.DataFrame(schema={"contest_id": pl.Utf8, "season": pl.Int64})
     frame = pl.DataFrame(rows, infer_schema_length=None)
     if family == "pbp":
-        frame = _augment_pbp(frame)
+        frame = _augment_pbp(frame, contest_id)
     elif family == "lineups" and "start_min" in frame.columns:
         frame = frame.with_columns(
             pl.col("start_min")
