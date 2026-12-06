@@ -3,8 +3,9 @@
 Two paths, keyed off ``config.REGISTRY[dataset].family``:
 
 - DIRECT (6 datasets): read each game's parsed JSON, extract the family,
-  concat across the season. One bad game is logged + skipped, never aborts
-  the season (R tryCatch parity).
+  concat across the season. One bad game is logged + skipped (R tryCatch
+  parity); past ``NCAA_BUILD_MAX_FAILED_FRACTION`` of the season's games the
+  season raises ``SeasonFailedError`` before anything is written.
 - DERIVED (schedule, rosters, team_ids): built from all season finals (or,
   for team_ids, from no finals at all) by ``derived.py``.
 
@@ -116,15 +117,27 @@ def build_season(
     return out
 
 
+class SeasonFailedError(RuntimeError):
+    """More of a season's games failed to extract than ``NCAA_BUILD_MAX_FAILED_FRACTION`` allows."""
+
+
 def _max_failed_fraction() -> float:
     """The share of a season's games that may fail to extract (``NCAA_BUILD_MAX_FAILED_FRACTION``, 0.005)."""
-    return float(os.environ.get("NCAA_BUILD_MAX_FAILED_FRACTION", "0.005"))
+    raw = os.environ.get("NCAA_BUILD_MAX_FAILED_FRACTION", "0.005")
+    try:
+        frac = float(raw)
+    except ValueError:
+        raise ValueError(f"NCAA_BUILD_MAX_FAILED_FRACTION must be a number in [0, 1], got {raw!r}") from None
+    if not 0.0 <= frac <= 1.0:  # also refuses nan
+        raise ValueError(f"NCAA_BUILD_MAX_FAILED_FRACTION must be a number in [0, 1], got {raw!r}")
+    return frac
 
 
 def _build_direct(
     dataset: str, family: str, season: int, root: str | Path
 ) -> pl.DataFrame:
-    """DIRECT-path loop: per-game read + extract + concat, one bad game skipped."""
+    """DIRECT-path loop: per-game read + extract + concat; a bad game is skipped, too many raise."""
+    max_failed = _max_failed_fraction()  # read before the loop: a bad value fails fast
     contest_ids = ingest.season_contest_ids(season, raw_root=root)
     if not contest_ids:
         log.warning(
@@ -180,9 +193,9 @@ def _build_direct(
         )
     # a few broken games are skipped; more is a systematic failure (an sdv-py change the pbp columns cannot
     # take), and publishing the rest would ship a season with a hole in it
-    limit = max(1, int(len(contest_ids) * _max_failed_fraction()))
+    limit = max(1, int(len(contest_ids) * max_failed))
     if failed > limit:
-        raise RuntimeError(
+        raise SeasonFailedError(
             f"{dataset} {season}: {failed}/{len(contest_ids)} games failed to extract, over the "
             f"{limit}-game limit (NCAA_BUILD_MAX_FAILED_FRACTION); nothing written"
         )

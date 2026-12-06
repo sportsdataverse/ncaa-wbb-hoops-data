@@ -109,3 +109,11 @@ def test_build_season_refuses_a_season_where_most_games_fail(tmp_path: Path, mon
         build_season("pbp", 2025, base=tmp_path, raw_root=RAW_ROOT)
     assert not any(tmp_path.rglob("*.parquet"))
 
+
+@pytest.mark.parametrize("bad", ["0.5%", "nan", "-0.1", "2"])
+def test_a_bad_failure_fraction_fails_before_the_loop(tmp_path: Path, monkeypatch, bad):
+    monkeypatch.setenv("NCAA_BUILD_MAX_FAILED_FRACTION", bad)
+    monkeypatch.setattr(reshapers, "extract_family", lambda *a, **k: pytest.fail("the loop ran"))
+    with pytest.raises(ValueError, match="NCAA_BUILD_MAX_FAILED_FRACTION"):
+        build_season("pbp", 2025, base=tmp_path, raw_root=RAW_ROOT)
+

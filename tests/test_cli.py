@@ -55,3 +55,24 @@ def test_build_dataset_all(tmp_path: Path):
     for dataset in REGISTRY:
         pq = tmp_path / "wbb" / dataset / "parquet" / f"{REGISTRY[dataset].stem}_2025.parquet"
         assert pq.exists(), f"missing parquet for {dataset}"
+
+
+def test_build_all_goes_on_past_a_refused_dataset(tmp_path: Path, monkeypatch):
+    # a season one dataset refuses (too many failed games) must not skip the datasets after it
+    from ncaa_wbb_data_build import cli
+    from ncaa_wbb_data_build.build import SeasonFailedError
+
+    first = next(iter(REGISTRY))
+    built: list[str] = []
+
+    def _fake(dataset, season, **kwargs):
+        if dataset == first:
+            raise SeasonFailedError(f"{dataset} {season}: simulated refusal")
+        built.append(dataset)
+        return pl.DataFrame()
+
+    monkeypatch.setattr(cli, "build_season", _fake)
+    rc = main(["build", "--dataset", "all", "--season", "2025", "--base", str(tmp_path), "--raw-root", RAW_ROOT])
+    assert rc == 1
+    assert built == [d for d in REGISTRY if d != first]
+
