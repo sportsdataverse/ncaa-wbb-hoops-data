@@ -43,6 +43,7 @@ def build_season(
     raw_root: str | Path | None = None,
     publish_release: bool = False,
     dry_run: bool = False,
+    pbp: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Build one dataset/season from the raw checkout: reshape/derive, write, (opt) publish.
 
@@ -53,6 +54,9 @@ def build_season(
         raw_root: Sibling ``ncaa-wbb-hoops-raw`` checkout root (arg > env).
         publish_release: If True, upload the written files via ``publish.publish_dataset``.
         dry_run: If True, run the publish step in dry-run mode (no ``gh`` calls).
+        pbp: The same season's built ``pbp`` frame, for ``possessions``: its canonical columns read the
+            play-by-play. Without it the season's pbp parquet under *base* is read, or, when absent, the
+            season's pbp is extracted here again (about 1.4 s a game).
 
     Returns:
         pl.DataFrame: The built season frame, or an empty frame if nothing qualified.
@@ -63,6 +67,12 @@ def build_season(
 
     if spec.family is not None:
         out = _build_direct(dataset, spec.family, season, root)
+        if dataset == "pbp":
+            out = with_canonical_pbp_columns(out)
+        elif dataset == "possessions" and out.height:
+            if pbp is None:  # built alone (one dataset per process): the season's pbp
+                pbp = _season_pbp(season, root, base, out)
+            out = with_canonical_possession_columns(out, pbp)
     elif dataset == "team_ids":
         out = derived.team_ids(season)
     elif dataset == "team_rosters":
@@ -115,6 +125,104 @@ def build_season(
         time.monotonic() - started,
     )
     return out
+
+
+#: Published possessions columns ``ncaa_possessions_canonical`` would retype (Int64 0/1, ``is_assisted`` a 0-2 count,
+#: to Boolean): kept as released, so no consumer's dtype changes. The owner decides whether they flip (NM-0064).
+_KEEP_RELEASE_COLUMNS = ("is_assisted", "is_transition", "is_garbage_time")
+
+
+#: Inputs of ``ncaa_*_canonical`` that a parse predating the ESPN ids / on-floor player ids lacks (the hermetic
+#: fixture's): stood in as typed nulls, so their canonical id columns are null rather than the season failing.
+_ID_INPUTS = (
+    "home_espn_team_id",
+    "away_espn_team_id",
+    *(f"{side}_{n}_player_id" for side in ("home", "away") for n in range(1, 6)),
+)
+
+
+def _id_stand_ins(frame: pl.DataFrame, label: str) -> tuple[pl.DataFrame, list[str]]:
+    missing = [c for c in _ID_INPUTS if c not in frame.columns]
+    if missing:
+        log.warning("%s: the parsed rows have no %s; those canonical ids are null", label, ", ".join(missing))
+        frame = frame.with_columns(pl.lit(None, dtype=pl.Utf8).alias(c) for c in missing)
+    return frame, missing
+
+
+def with_canonical_pbp_columns(pbp: pl.DataFrame) -> pl.DataFrame:
+    """The NBA release's names on the season's pbp (sportsdataverse-py ``ncaa_pbp_canonical``, NM-0064).
+
+    ``order_index``, ``possession_number``, ``seconds_remaining``, the team ids as Int64 ESPN ids
+    (``home_team_id`` / ``away_team_id`` / ``offense_team_id`` / ``defense_team_id``), ``is_home_offense`` and the
+    players by role (``off_player_n_id`` / ``def_player_n_id``). Run on the season, in the release's row order,
+    not per game: it groups by ``contest_id`` (identical output) at about a twentieth of the per-game cost.
+    """
+    from sportsdataverse.mbb.mbb_ncaa_pbp_canonical import ncaa_pbp_canonical
+
+    if pbp.is_empty():
+        return pbp
+    staged, stand_ins = _id_stand_ins(pbp, "pbp")
+    return ncaa_pbp_canonical(staged.rechunk()).drop(stand_ins)
+
+
+def with_canonical_possession_columns(
+    poss: pl.DataFrame, pbp: pl.DataFrame
+) -> pl.DataFrame:
+    """The NBA possessions release's names (sportsdataverse-py ``ncaa_possessions_canonical``, NM-0064).
+
+    ``game_id``, ``possession_number``, ``number_in_period``, the team ids, ``is_home_offense``, the players by
+    role, the order range and clock, the start scores, the offense's box (``fg2a``..``tov``), ``points``,
+    ``is_second_chance``, ``duration_seconds`` and ``seconds_to_first_shot``, read from *pbp*, the same season
+    and build. ``is_assisted`` / ``is_transition`` / ``is_garbage_time`` keep their released dtypes.
+    """
+    from sportsdataverse.mbb.mbb_ncaa_pbp_canonical import ncaa_possessions_canonical
+
+    if poss.schema["contest_id"] != pbp.schema["contest_id"]:
+        raise ValueError(
+            f"contest_id dtypes differ: possessions {poss.schema['contest_id']} vs pbp {pbp.schema['contest_id']}"
+        )
+    staged, stand_ins = _id_stand_ins(poss, "possessions")
+    pbp, _ = _id_stand_ins(pbp, "possessions' pbp")
+    # keeps the possessions' row order
+    out = ncaa_possessions_canonical(staged.rechunk(), pbp.rechunk()).drop(stand_ins)
+    return out.with_columns(poss[c] for c in _KEEP_RELEASE_COLUMNS if c in poss.columns)
+
+
+def _season_pbp(
+    season: int, root: Path, base: str | Path, poss: pl.DataFrame
+) -> pl.DataFrame:
+    """The season's pbp for the possessions' canonical columns: the parquet a pbp build wrote under *base*, when
+    it covers every possessions contest, else extracted from the raw store again."""
+    spec = REGISTRY["pbp"]
+    path = (
+        Path(base)
+        / io._LEAGUE
+        / spec.dataset
+        / "parquet"
+        / f"{spec.stem}_{season}.parquet"
+    )
+    if path.exists():
+        pbp = pl.read_parquet(path)
+        if (
+            "contest_id" in pbp.columns
+            and pbp.schema["contest_id"] == poss.schema["contest_id"]
+        ):
+            uncovered = (
+                poss.select("contest_id")
+                .unique()
+                .join(pbp.select("contest_id").unique(), on="contest_id", how="anti")
+            )
+            if uncovered.is_empty():
+                log.info(
+                    "possessions %s: canonical columns read the pbp at %s", season, path
+                )
+                return pbp
+        log.warning(
+            "possessions %s: %s does not cover these possessions; extracting the pbp again",
+            season,
+            path,
+        )
+    return _build_direct("pbp", "pbp", season, root)
 
 
 class SeasonFailedError(RuntimeError):

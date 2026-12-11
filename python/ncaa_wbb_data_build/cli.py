@@ -14,6 +14,8 @@ log = get_logger()
 def _build(args: argparse.Namespace) -> int:
     datasets = list(REGISTRY) if args.dataset == "all" else [args.dataset]
     refused: list[str] = []
+    # the pbp built in this run, for the possessions' canonical columns
+    season_pbp = None
     for dataset in datasets:
         try:
             df = build_season(
@@ -23,12 +25,17 @@ def _build(args: argparse.Namespace) -> int:
                 raw_root=args.raw_root,
                 publish_release=args.publish,
                 dry_run=args.dry_run,
+                pbp=season_pbp if dataset == "possessions" else None,
             )
         except SeasonFailedError as e:  # one refused dataset must not hide the rest
             log.error("%s", e)
             refused.append(dataset)
             continue
         log.info("%s %s: season complete -- %d rows", dataset, args.season, df.height)
+        if dataset == "pbp":
+            season_pbp = df if df.height else None
+        elif dataset == "possessions":
+            season_pbp = None  # free it
     if refused:
         log.error("%s: refused (too many failed games): %s", args.season, ", ".join(refused))
         return 1

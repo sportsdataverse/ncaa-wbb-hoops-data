@@ -12,6 +12,10 @@ frames that index into them. That is a READING order, not a dependency chain
 be built on its own. ``--dataset all`` builds every dataset in one CLI
 invocation, following this same sequence.
 
+The canonical columns (sportsdataverse-py ``ncaa_possessions_canonical``) read the same season's pbp: the
+one built earlier in the same ``--dataset all`` run, else the pbp parquet already written, else the pbp
+extracted again from the raw store.
+
 Equivalent to::
 
     python -m ncaa_wbb_data_build build --dataset possessions --season <year>
