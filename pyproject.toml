@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = [
-    "polars>=1.0",
+    "polars>=2.0,<3",
     "sportsdataverse",
     "tqdm",
     "requests",
@@ -49,7 +49,7 @@ known-first-party = ["ncaa_wbb_data_build"]
 # other contributor). Matches the convention in the stats-raw repos. For local
 # sdv-py work, override with:
 #   uv pip install -e ../../sdv-py
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", branch = "main" }
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "6ea18e6e1bf2c8356656e2198d5fb67c4cd549ec" }
 
 [build-system]
 requires = ["setuptools>=68"]
