@@ -20,14 +20,13 @@ and the committed Torvik oracle fixture.
 describe the current producer output in `ops/out_league/`; the release
 gains them at the next republish.
 
-**Model.** Ridge regression (λ = 1000) over the possession-level on/off
-design matrix: each player has an offense column (+1 while she is on offense)
+**Model.** Ridge regression (λ = 1000) over the possession-weighted stint design matrix: each player has an offense column (+1 while she is on offense)
 and a defense column (−1 while she is on defense), plus one home-court column
-(+1 home offense, −1 away), so the penalised Gram matrix is (2P+1)-square.
+(+1 home offense, −1 away), so the penalized Gram matrix is (2P+1)-square.
 Rows are stints (one offense five, defense five and home/away side) weighted
 by their possessions, which gives the same normal equations as one row per
 possession. The league-mean intercept is removed by centering, so it is not a
-column and is not penalised; the player and home-court columns share λ. Offensive
+column and is not penalized; the player and home-court columns share λ. Offensive
 and defensive components are estimated jointly; `rapm = orapm + drapm`
 on the points-per-100 scale. The regularization strength was fixed by
 the 2026-08 validation program — and the fitted value is *asserted* at
@@ -43,7 +42,7 @@ the ridge hat matrix) and the net SE including the O/D posterior
 covariance. Under the prior the penalty encodes (β ~ N(0, σ²/λ)) this is
 a credible interval for the *true* impact: a low-minute player sits at ≈
 0 ± σ̂/√λ (≈ ±3.6 per component) and the interval tightens as the data
-separate a player from his lineups. The alternative, the frequentist
+separate a player from her lineups. The alternative, the frequentist
 sandwich covariance σ̂²·M(XᵀWX)M (its SEs are `sqrt` of the diagonal), is
 the *repeatability of the shrunk estimate*: it collapses toward 0 for a
 player the ridge pins at zero, so it is not an interval for the truth —
@@ -680,7 +679,7 @@ entirely, so the table is a tier, not a ranking.
   `python/ncaa_wbb_model_02_rapm_within_team.py` (manual by design —
   needs the raw HTML bundle checkout).
 - **Standard errors:** posterior `sqrt(σ̂²·diag((XᵀWX+λI)⁻¹))` from one
-  dense Cholesky inverse of the (2P+1)-square penalised Gram matrix
+  dense Cholesky inverse of the (2P+1)-square penalized Gram matrix
   (≈10k, seconds); the sampling SE `sqrt(diag(σ̂²(M − λM²)))` —
   `σ̂²(M − λM²)` is the sampling COVARIANCE matrix — comes from the same
   inverse and drives the split-half calibration gate (gate 5). Engine:
