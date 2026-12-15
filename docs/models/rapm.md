@@ -21,8 +21,13 @@ describe the current producer output in `ops/out_league/`; the release
 gains them at the next republish.
 
 **Model.** Ridge regression (λ = 1000) over the possession-level on/off
-design matrix: each row is a possession, each player an on/off column
-(+1 offense, −1 defense), plus intercept and home-court terms. Offensive
+design matrix: each player has an offense column (+1 while she is on offense)
+and a defense column (−1 while she is on defense), plus one home-court column
+(+1 home offense, −1 away), so the penalised Gram matrix is (2P+1)-square.
+Rows are stints (one offense five, defense five and home/away side) weighted
+by their possessions, which gives the same normal equations as one row per
+possession. The league-mean intercept is removed by centering, so it is not a
+column and is not penalised; the player and home-court columns share λ. Offensive
 and defensive components are estimated jointly; `rapm = orapm + drapm`
 on the points-per-100 scale. The regularization strength was fixed by
 the 2026-08 validation program — and the fitted value is *asserted* at
