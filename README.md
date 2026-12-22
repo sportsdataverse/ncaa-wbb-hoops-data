@@ -299,7 +299,7 @@ when that checkout isn't available locally.
 This repo consumes the output of the Phase-1 raw scraper,
 [`ncaa-wbb-hoops-raw`](https://github.com/sportsdataverse/ncaa-wbb-hoops-raw):
 
-- `wbb/json/{contest_id}.json` -- per-game parsed payload (the 7-key dict
+- `wbb/json/{contest_id}.json.gz` or, uncompressed, `.json` -- per-game parsed payload (the 7-key dict
   `contest_id`/`pbp`/`lineups`/`player_box`/`team_box`/`shots`/`possessions`).
 - `wbb/wbb_schedule_master.parquet` -- the season contest-id index (`contest_id`,
   `season` as Utf8 ending-year, `captured`).

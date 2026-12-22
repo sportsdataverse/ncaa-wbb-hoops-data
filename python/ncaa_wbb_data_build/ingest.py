@@ -5,7 +5,8 @@ convention); when unavailable, ``raw_root`` may instead be the
 ``raw.githubusercontent.com`` base URL (``config.RAW_HTTP_BASE``). Parsed
 game payloads -- the 7-key dict the raw repo's ``ncaa_wbb_03_games_parse.write_parsed``
 produces (``contest_id``, ``pbp``, ``lineups``, ``player_box``, ``team_box``,
-``shots``, ``possessions``) -- live at ``{raw_root}/wbb/json/{contest_id}.json``;
+``shots``, ``possessions``) -- live at ``{raw_root}/wbb/json/{contest_id}.json.gz``
+or, uncompressed, ``{contest_id}.json`` (both are read);
 the season contest-id index at ``{raw_root}/wbb/wbb_schedule_master.parquet``.
 
 NCAA contest ids are strings, not ESPN ints -- ``contest_id`` stays Utf8
@@ -19,9 +20,11 @@ fetched fresh every call.
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import os
+import zlib
 from pathlib import Path
 
 import polars as pl
@@ -62,40 +65,51 @@ def _cache_root() -> Path:
     return Path(os.environ.get("NCAA_WBB_CACHE", ".ncaa_wbb_raw_cache"))
 
 
+def _decode_parsed(body: bytes) -> dict | None:
+    """One parsed-game file's payload, gunzipped if it is gzip; ``None`` if malformed."""
+    try:
+        if body[:2] == b"\x1f\x8b":  # the gzip magic; JSON text never starts with it
+            body = gzip.decompress(body)
+        return json.loads(body)
+    except (ValueError, OSError, EOFError, zlib.error):
+        return None
+
+
 def read_parsed(contest_id: str, *, raw_root: str | Path | None = None) -> dict | None:
     """Read one game's parsed JSON; ``None`` if absent/malformed (R tryCatch parity).
 
-    Returns the parser's 7-key contract dict as-is -- never reshaped. HTTP
-    mode caches each payload under ``$NCAA_WBB_CACHE``.
+    Returns the parser's 7-key contract dict as-is -- never reshaped. The raw
+    repo stores a game as ``.json.gz`` or as plain ``.json``; where both exist the
+    compressed one is the newer (the writer removes the plain file last). HTTP
+    mode caches each payload under ``$NCAA_WBB_CACHE``, in the form it came in.
     """
     root = _resolve_root(raw_root)
-    rel = f"wbb/json/{contest_id}.json"
+    names = (f"{contest_id}.json.gz", f"{contest_id}.json")
+    base = (root if isinstance(root, Path) else _cache_root()) / "wbb" / "json"
+    for name in names:
+        try:
+            body = (base / name).read_bytes()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return None
+        return _decode_parsed(body)
     if isinstance(root, Path):
-        f = root / rel
-        if not f.exists():
-            return None
-        try:
-            return json.loads(f.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-            return None
-    cached = _cache_root() / rel
-    if cached.exists():
-        try:
-            return json.loads(cached.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
-            return None
+        return None
     # `root` is the resolved HTTP base -- honor an explicit raw_root= URL
     # instead of silently falling back to the RAW_HTTP_BASE default.
-    body = _http_get_bytes(f"{root}/json/{contest_id}.json")
-    if body is None:
+    for name in names:
+        body = _http_get_bytes(f"{root}/json/{name}")
+        if body is not None:
+            break
+    else:
+        return None
+    payload = _decode_parsed(body)
+    if payload is None:
         return None
     try:
-        payload = json.loads(body)
-    except json.JSONDecodeError:
-        return None
-    try:
-        cached.parent.mkdir(parents=True, exist_ok=True)
-        cached.write_bytes(body)
+        base.mkdir(parents=True, exist_ok=True)
+        (base / name).write_bytes(body)
     except OSError:
         pass  # cache is best-effort; the payload is already in hand
     return payload

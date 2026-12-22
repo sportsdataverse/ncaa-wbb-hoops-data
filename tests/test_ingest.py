@@ -1,6 +1,7 @@
 """Tests for ingest.py -- LOCAL mode, plus hermetic HTTP-branch tests that
 stub ``requests.get`` (no real network)."""
 
+import gzip
 import io
 import json
 
@@ -40,6 +41,40 @@ def test_read_parsed_malformed_json_returns_none(tmp_path):
     (json_dir / "99999.json").write_text("{not valid json", encoding="utf-8")
 
     assert read_parsed("99999", raw_root=tmp_path) is None
+
+
+def test_read_parsed_reads_a_compressed_game_and_prefers_it(tmp_path):
+    """The raw repo replaces the plain file with ``.json.gz``; where both exist the plain one is older."""
+    json_dir = tmp_path / "wbb" / "json"
+    json_dir.mkdir(parents=True)
+    (json_dir / "12345.json.gz").write_bytes(gzip.compress(json.dumps(PARSED).encode("utf-8")))
+
+    assert read_parsed("12345", raw_root=tmp_path) == PARSED
+    (json_dir / "12345.json").write_text(json.dumps({**PARSED, "pbp": []}), encoding="utf-8")
+    assert read_parsed("12345", raw_root=tmp_path) == PARSED
+
+
+def test_read_parsed_cut_short_gzip_returns_none(tmp_path):
+    json_dir = tmp_path / "wbb" / "json"
+    json_dir.mkdir(parents=True)
+    (json_dir / "12345.json.gz").write_bytes(gzip.compress(json.dumps(PARSED).encode("utf-8"))[:-12])
+
+    assert read_parsed("12345", raw_root=tmp_path) is None
+
+
+def test_read_parsed_http_reads_a_compressed_game_once_then_the_cache(monkeypatch, tmp_path):
+    monkeypatch.setenv("NCAA_WBB_CACHE", str(tmp_path / "cache"))
+    calls = []
+
+    class _Gz:
+        content = gzip.compress(json.dumps(PARSED).encode("utf-8"))
+        status_code = 200
+
+    monkeypatch.setattr("requests.get", lambda url, timeout: calls.append(url) or _Gz())
+
+    for _ in range(2):
+        assert read_parsed("12345", raw_root="https://example.com/custom/wbb") == PARSED
+    assert calls == ["https://example.com/custom/wbb/json/12345.json.gz"]
 
 
 def _master_df() -> pl.DataFrame:
@@ -90,13 +125,16 @@ def test_read_parsed_http_honors_custom_raw_root(monkeypatch, tmp_path):
 
     def fake_get(url, timeout):
         calls.append(url)
-        return _FakeResponse(json.dumps(PARSED).encode("utf-8"))
+        return _FakeResponse(json.dumps(PARSED).encode("utf-8"), 404 if url.endswith(".gz") else 200)
 
     monkeypatch.setattr("requests.get", fake_get)
 
     result = read_parsed("12345", raw_root="https://example.com/custom/wbb")
 
-    assert calls == ["https://example.com/custom/wbb/json/12345.json"]
+    assert calls == [
+        "https://example.com/custom/wbb/json/12345.json.gz",
+        "https://example.com/custom/wbb/json/12345.json",
+    ]
     assert result == PARSED
 
 
@@ -139,11 +177,11 @@ def test_read_parsed_http_default_falls_back_to_raw_http_base(monkeypatch, tmp_p
 
     def fake_get(url, timeout):
         calls.append(url)
-        return _FakeResponse(json.dumps(PARSED).encode("utf-8"))
+        return _FakeResponse(json.dumps(PARSED).encode("utf-8"), 404 if url.endswith(".gz") else 200)
 
     monkeypatch.setattr("requests.get", fake_get)
 
     result = read_parsed("12345")
 
-    assert calls == [f"{RAW_HTTP_BASE}/json/12345.json"]
+    assert calls == [f"{RAW_HTTP_BASE}/json/12345.json.gz", f"{RAW_HTTP_BASE}/json/12345.json"]
     assert result == PARSED
