@@ -32,7 +32,7 @@ all 17 seasons from that tree.
   another dataset's OUTPUT — every one is a pure function of (raw tree,
   season), so any single dataset can be built on its own, in any order. See
   `README.md` for the table.
-- `python/ncaa_wbb_NN_*_creation.py` are numbered stage shims (01..11).
+- `python/ncaa_wbb_NN_*_creation.py` are numbered stage shims (01..14).
   The order is reference/identity -> per-game events+box -> lineup-grain, and
   it matches `config.REGISTRY` insertion order, which `--dataset all`
   iterates — so the numbers describe a real full-build sequence. It is a

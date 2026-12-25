@@ -37,6 +37,7 @@ class Page:
     source: str  # what it is built from
     first_season: int = 2010
     notes: str = ""
+    has_loader: bool = True  # False until sportsdataverse-py ships load_ncaa_wbb_<dataset>()
 
 
 PAGES: dict[str, Page] = {
@@ -110,6 +111,27 @@ PAGES: dict[str, Page] = {
         first_season=2019,
         notes="stats.ncaa.org has shot charts from 2018-19 on.",
     ),
+    "linescore": Page(
+        row="One team in one period of a game, with the points it scored.",
+        source="The `linescore` family of each parsed game.",
+        first_season=2027,
+        notes="A game has these rows once its page's box score tab has been captured and the game parsed after that; games without it are left out.",
+        has_loader=False,
+    ),
+    "team_stats": Page(
+        row="One team stat of a game, for the whole game or one period, with both teams' values.",
+        source="The `team_stats` family of each parsed game.",
+        first_season=2027,
+        notes="A game has these rows once its page's team stats tab has been captured and the game parsed after that; games without it are left out. The values are text, as the page prints them.",
+        has_loader=False,
+    ),
+    "officials": Page(
+        row="One official who worked a game.",
+        source="The `officials` family of each parsed game.",
+        first_season=2027,
+        notes="A game has these rows once its page's officials tab has been captured and the game parsed after that; games without it are left out.",
+        has_loader=False,
+    ),
 }
 
 
@@ -145,6 +167,16 @@ def _loader(dataset: str) -> str:
     return re.sub(r".*\.(load_\w+)\(\).*", r"\1", PKG_FUNCTION[REGISTRY[dataset].tag])
 
 
+def _example(dataset: str) -> str:
+    """How to read the dataset: its Python loader, or the release file while it has none."""
+    if PAGES[dataset].has_loader:
+        loader = _loader(dataset)
+        return f"from sportsdataverse.wbb import {loader}\n\n{dataset} = {loader}(seasons=[2026])"
+    spec, season = REGISTRY[dataset], PAGES[dataset].first_season
+    url = f"{RELEASES}/download/{spec.tag}/{spec.stem}_{season}.parquet"
+    return f'import polars as pl\n\n{dataset} = pl.read_parquet(\n    "{url}"\n)'
+
+
 def _cell(text: str) -> str:
     return text.replace("|", "\\|")
 
@@ -175,9 +207,7 @@ def dataset_page(dataset: str) -> str:
 | How often | The current season every night while it is on; a past season when it is rebuilt. |
 
 ```python
-from sportsdataverse.wbb import {_loader(dataset)}
-
-{dataset} = {_loader(dataset)}(seasons=[2026])
+{_example(dataset)}
 ```
 
 ## Columns

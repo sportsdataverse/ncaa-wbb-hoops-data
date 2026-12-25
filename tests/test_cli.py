@@ -54,7 +54,9 @@ def test_build_dataset_all(tmp_path: Path):
     assert rc == 0
     for dataset in REGISTRY:
         pq = tmp_path / "wbb" / dataset / "parquet" / f"{REGISTRY[dataset].stem}_2025.parquet"
-        assert pq.exists(), f"missing parquet for {dataset}"
+        # the fixture games were parsed before the page's other tabs were stored, so those write nothing
+        expected = dataset not in {"linescore", "team_stats", "officials"}
+        assert pq.exists() is expected, f"{dataset}: parquet {'missing' if expected else 'written for no rows'}"
 
 
 def test_build_all_goes_on_past_a_refused_dataset(tmp_path: Path, monkeypatch):

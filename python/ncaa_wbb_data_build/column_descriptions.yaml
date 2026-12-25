@@ -508,3 +508,30 @@ shots:
   espn_team_id: "ESPN team id of the shooting team; null when the team has no match."
   shooter_player_id: "stats.ncaa.org player id of the shooter, matched by name to the team roster; null when not matched."
   shooter_clean_name: "Shooter's name in normal case, from the team roster; null when not matched."
+
+linescore:
+  home_away: "home or away. At a neutral site, the side the stats.ncaa.org page lists."
+  period: "1 to 4 are the quarters; an overtime is 1OT, 2OT and so on. Text, unlike period in the play-by-play."
+  points: "Points the team scored in the period."
+  final: "The team's final score, repeated on each of its rows."
+  game_date: "Date and start time as the page prints them, MM/DD/YYYY hh:mm AM or PM."
+  venue: "Arena as the page prints it."
+  attendance: "Attendance as the page prints it; null when it gives none."
+  team_ncaa_team_id: "stats.ncaa.org team id for the season; null for a team outside Division I."
+  team_espn_team_id: "ESPN team id; null when the team has no match."
+
+team_stats:
+  stat: "Name of the stat as the page prints it. The same stat can have two names (Fouls and PF, FB pts and Fastbreak Pts)."
+  period: "total for the game, or 1st Period to 4th Period. Overtime has no row of its own: it is only in the total."
+  away_team: "Away team's name."
+  away_value: "Away team's value as printed, so text: a count, a percentage (52.83) or minutes (200:00)."
+  home_team: "Home team's name."
+  home_value: "Home team's value as printed; see away_value."
+  away_team_ncaa_team_id: "stats.ncaa.org team id of the away team for the season; null for a team outside Division I."
+  home_team_ncaa_team_id: "stats.ncaa.org team id of the home team for the season; null for a team outside Division I."
+  away_team_espn_team_id: "ESPN team id of the away team; null when the team has no match."
+  home_team_espn_team_id: "ESPN team id of the home team; null when the team has no match."
+
+officials:
+  role: "The official's role in the crew when the page gives one; null otherwise, which is usual."
+  official: "Official's name as the page prints it."

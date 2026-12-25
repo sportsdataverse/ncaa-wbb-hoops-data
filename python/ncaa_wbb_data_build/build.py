@@ -2,7 +2,7 @@
 
 Two paths, keyed off ``config.REGISTRY[dataset].family``:
 
-- DIRECT (6 datasets): read each game's parsed JSON, extract the family,
+- DIRECT (9 datasets): read each game's parsed JSON, extract the family,
   concat across the season. One bad game is logged + skipped (R tryCatch
   parity); past ``NCAA_BUILD_MAX_FAILED_FRACTION`` of the season's games the
   season raises ``SeasonFailedError`` before anything is written.
