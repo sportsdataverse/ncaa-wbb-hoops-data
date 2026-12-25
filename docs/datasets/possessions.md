@@ -9,7 +9,7 @@ The scores are those after the possession's first event. `pts` is what the posse
 | | |
 |---|---|
 | Release | [`ncaa_wbb_possessions`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_possessions) ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_possessions%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
-| Files | `ncaa_wbb_possessions_{season}`, as `.parquet`, `.csv.gz` and `.rds` |
+| Files | `ncaa_wbb_possessions_{season}`, as `.parquet` and `.csv.gz`, and `.rds` when the build machine can write it |
 | Seasons | 2010 on, named for the year a season ends in |
 | Built by | [`python/ncaa_wbb_10_possessions_creation.py`](../../python/ncaa_wbb_10_possessions_creation.py) |
 | Built from | The `possessions` family of each parsed game. |
@@ -50,7 +50,7 @@ possessions = load_ncaa_wbb_possessions(seasons=[2026])
 | `is_assisted` | Int64 | Count of the possession's events that carry an assisting second player (0, 1, rarely 2) -- a count, not a flag, kept from the R source for parity. |
 | `is_transition` | Int64 | 1 for a transition possession (first event a shot, a steal or a foul on the defense within 10 seconds), else 0. |
 | `is_garbage_time` | Int64 | 1 in garbage time, by the margin, clock and starters rule described in the play-by-play page, else 0. |
-| `start_event_type` | String | Event right before the possession, which gave the team the ball (a defensive rebound, a made basket). |
+| `start_event_type` | String | Type of the event right before the possession's first event: usually what gave the team the ball (a defensive rebound, a made basket), but it can be a substitution. Null at the start of a game. |
 | `first_shot_time` | Int64 | Seconds into the possession (poss_length) at its first field-goal attempt; null when the possession had no shot. |
 | `first_shot_type` | String | stats.ncaa.org event name of the possession's first field-goal attempt ("Layup", "Three Point Jumper", "Two Point Jumper", "Hook", "Dunk", "Tip In"); null when the possession had no shot. |
 | `last_event_time` | Int64 | Seconds into the possession (poss_length) at its final event. |

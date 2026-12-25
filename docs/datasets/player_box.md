@@ -9,7 +9,7 @@ The ending of a column says which part of the game it counts: `_trans` transitio
 | | |
 |---|---|
 | Release | [`ncaa_wbb_player_box`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_player_box) ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_player_box%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
-| Files | `ncaa_wbb_player_box_{season}`, as `.parquet`, `.csv.gz` and `.rds` |
+| Files | `ncaa_wbb_player_box_{season}`, as `.parquet` and `.csv.gz`, and `.rds` when the build machine can write it |
 | Seasons | 2010 on, named for the year a season ends in |
 | Built by | [`python/ncaa_wbb_06_player_box_creation.py`](../../python/ncaa_wbb_06_player_box_creation.py) |
 | Built from | The `player_box` family of each parsed game, counted from its plays. |
@@ -129,19 +129,19 @@ player_box = load_ncaa_wbb_player_box(seasons=[2026])
 | `rimm_ast` | Float64 | Assisted rim makes. |
 | `midm_ast` | Float64 | Assisted mid-range makes. |
 | `pts_unast` | Float64 | Points from the player's unassisted field-goal makes. |
-| `efg_pct_unast` | Float64 | Effective field-goal percentage in the unassisted split (makes for which no assist was credited). |
-| `fgm_unast` | Float64 | Field goals made in the unassisted split (makes for which no assist was credited). |
-| `fga_unast` | Float64 | Field goals attempted in the unassisted split (makes for which no assist was credited). |
-| `fg_pct_unast` | Float64 | Field-goal percentage in the unassisted split (makes for which no assist was credited). |
-| `tpm_unast` | Float64 | Three-pointers made in the unassisted split (makes for which no assist was credited). |
-| `tpa_unast` | Float64 | Three-pointers attempted in the unassisted split (makes for which no assist was credited). |
-| `tp_pct_unast` | Float64 | Three-point percentage in the unassisted split (makes for which no assist was credited). |
-| `rimm_unast` | Float64 | Rim shots made in the unassisted split (makes for which no assist was credited). |
-| `rima_unast` | Float64 | Rim shots attempted in the unassisted split (makes for which no assist was credited). |
-| `rim_pct_unast` | Float64 | Rim field-goal percentage in the unassisted split (makes for which no assist was credited). |
-| `midm_unast` | Float64 | Mid-range shots made in the unassisted split (makes for which no assist was credited). |
-| `mida_unast` | Float64 | Mid-range shots attempted in the unassisted split (makes for which no assist was credited). |
-| `mid_pct_unast` | Float64 | Mid-range field-goal percentage in the unassisted split (makes for which no assist was credited). |
+| `efg_pct_unast` | Float64 | Effective field-goal percentage in the unassisted split (makes with no credited assist, and every miss). |
+| `fgm_unast` | Float64 | Field goals made in the unassisted split (makes with no credited assist). |
+| `fga_unast` | Float64 | Field goals attempted in the unassisted split (makes with no credited assist, and every miss). |
+| `fg_pct_unast` | Float64 | Field-goal percentage in the unassisted split (makes with no credited assist, and every miss). |
+| `tpm_unast` | Float64 | Three-pointers made in the unassisted split (makes with no credited assist). |
+| `tpa_unast` | Float64 | Three-pointers attempted in the unassisted split (makes with no credited assist, and every miss). |
+| `tp_pct_unast` | Float64 | Three-point percentage in the unassisted split (makes with no credited assist, and every miss). |
+| `rimm_unast` | Float64 | Rim shots made in the unassisted split (makes with no credited assist). |
+| `rima_unast` | Float64 | Rim shots attempted in the unassisted split (makes with no credited assist, and every miss). |
+| `rim_pct_unast` | Float64 | Rim field-goal percentage in the unassisted split (makes with no credited assist, and every miss). |
+| `midm_unast` | Float64 | Mid-range shots made in the unassisted split (makes with no credited assist). |
+| `mida_unast` | Float64 | Mid-range shots attempted in the unassisted split (makes with no credited assist, and every miss). |
+| `mid_pct_unast` | Float64 | Mid-range field-goal percentage in the unassisted split (makes with no credited assist, and every miss). |
 | `contest_id` | String | stats.ncaa.org contest (game) id, stored as text (for example "3728200"). |
 | `home_ncaa_team_id` | String | stats.ncaa.org team id of the home team for the season; null for a team outside Division I. |
 | `home_espn_team_id` | String | ESPN team id of the home team; null when the team has no match. |

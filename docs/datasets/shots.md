@@ -9,7 +9,7 @@ stats.ncaa.org has shot charts from 2018-19 on.
 | | |
 |---|---|
 | Release | [`ncaa_wbb_shots`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_shots) ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_shots%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
-| Files | `ncaa_wbb_shots_{season}`, as `.parquet`, `.csv.gz` and `.rds` |
+| Files | `ncaa_wbb_shots_{season}`, as `.parquet` and `.csv.gz`, and `.rds` when the build machine can write it |
 | Seasons | 2019 on, named for the year a season ends in |
 | Built by | [`python/ncaa_wbb_11_shots_creation.py`](../../python/ncaa_wbb_11_shots_creation.py) |
 | Built from | The `shots` family of each parsed game. |

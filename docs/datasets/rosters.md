@@ -9,7 +9,7 @@ It covers teams outside Division I too. For height, class and hometown use `team
 | | |
 |---|---|
 | Release | [`ncaa_wbb_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_rosters) ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_rosters%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
-| Files | `ncaa_wbb_rosters_{season}`, as `.parquet`, `.csv.gz` and `.rds` |
+| Files | `ncaa_wbb_rosters_{season}`, as `.parquet` and `.csv.gz`, and `.rds` when the build machine can write it |
 | Seasons | 2010 on, named for the year a season ends in |
 | Built by | [`python/ncaa_wbb_04_rosters_creation.py`](../../python/ncaa_wbb_04_rosters_creation.py) |
 | Built from | The `player_box` family of each parsed game. |

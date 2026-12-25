@@ -9,7 +9,7 @@ Columns that start with `opp_` are the opponent's during the stint. Add up a fiv
 | | |
 |---|---|
 | Release | [`ncaa_wbb_lineups`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_lineups) ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_lineups%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
-| Files | `ncaa_wbb_lineups_{season}`, as `.parquet`, `.csv.gz` and `.rds` |
+| Files | `ncaa_wbb_lineups_{season}`, as `.parquet` and `.csv.gz`, and `.rds` when the build machine can write it |
 | Seasons | 2010 on, named for the year a season ends in |
 | Built by | [`python/ncaa_wbb_08_lineups_creation.py`](../../python/ncaa_wbb_08_lineups_creation.py) |
 | Built from | The `lineups` family of each parsed game. |
@@ -28,7 +28,7 @@ lineups = load_ncaa_wbb_lineups(seasons=[2026])
 
 | column | type | meaning |
 |---|---|---|
-| `lineup_key` | String | Id of the five players, a hash of their codes. home_lineup_key and away_lineup_key in matchup_stints join to it. |
+| `lineup_key` | String | Id of the five players, a hash of the team name and their normalized names (not of lineup_id). home_lineup_key and away_lineup_key in matchup_stints join to it. |
 | `date` | String | Start of the game plus the time played when the stint began, as ISO text. |
 | `location_type` | String | Whether the lineup's team was Home or Away. |
 | `team` | String | Lineup's team, as stats.ncaa.org writes its name. |
@@ -38,11 +38,11 @@ lineups = load_ncaa_wbb_lineups(seasons=[2026])
 | `start_min` | Float64 | Game minute at which the stint began. |
 | `end_min` | Float64 | Game minute at which the stint ended. |
 | `duration_mins` | Float64 | Length of the stint in minutes. |
-| `player_1` | String | Player 1 of the lineup in the order of lineup_id, as "Last, First". |
-| `player_2` | String | Player 2 of the lineup in the order of lineup_id, as "Last, First". |
-| `player_3` | String | Player 3 of the lineup in the order of lineup_id, as "Last, First". |
-| `player_4` | String | Player 4 of the lineup in the order of lineup_id, as "Last, First". |
-| `player_5` | String | Player 5 of the lineup in the order of lineup_id, as "Last, First". |
+| `player_1` | String | Player 1 of the lineup in alphabetical order, as "Last, First" (not in the order of lineup_id). |
+| `player_2` | String | Player 2 of the lineup in alphabetical order, as "Last, First" (not in the order of lineup_id). |
+| `player_3` | String | Player 3 of the lineup in alphabetical order, as "Last, First" (not in the order of lineup_id). |
+| `player_4` | String | Player 4 of the lineup in alphabetical order, as "Last, First" (not in the order of lineup_id). |
+| `player_5` | String | Player 5 of the lineup in alphabetical order, as "Last, First" (not in the order of lineup_id). |
 | `players_in` | String | Players who came on as the stint began, joined with " \| ". |
 | `players_out` | String | Players who went off as the stint began, joined with " \| ". |
 | `start_scored` | Int64 | Team points scored at the moment the stint began. |

@@ -9,7 +9,7 @@ Columns that start with `d_` are the opponent's.
 | | |
 |---|---|
 | Release | [`ncaa_wbb_team_box`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_team_box) ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_team_box%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
-| Files | `ncaa_wbb_team_box_{season}`, as `.parquet`, `.csv.gz` and `.rds` |
+| Files | `ncaa_wbb_team_box_{season}`, as `.parquet` and `.csv.gz`, and `.rds` when the build machine can write it |
 | Seasons | 2010 on, named for the year a season ends in |
 | Built by | [`python/ncaa_wbb_07_team_box_creation.py`](../../python/ncaa_wbb_07_team_box_creation.py) |
 | Built from | The `team_box` family of each parsed game, counted from its plays. |
@@ -67,7 +67,7 @@ team_box = load_ncaa_wbb_team_box(seasons=[2026])
 | `d_to` | Float64 | Turnovers by the opponent. |
 | `ast` | Float64 | Assists. |
 | `d_ast` | Float64 | Assists by the opponent. |
-| `e_poss` | Float64 | Estimated possessions, the average of the team's and the opponent's raw possession counts. |
+| `e_poss` | Float64 | Estimated possessions, the average of the two teams' box-score estimates (attempts, weighted free throws, turnovers, less offensive rebounds), each rounded first. Not o_poss or d_poss. |
 | `fg_pct` | Float64 | Field-goal percentage, 0 to 1. |
 | `d_fg_pct` | Float64 | Opponent field-goal percentage. |
 | `tpp` | Float64 | Three-point percentage. |

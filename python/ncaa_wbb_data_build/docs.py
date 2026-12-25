@@ -167,7 +167,7 @@ def dataset_page(dataset: str) -> str:
 | | |
 |---|---|
 | Release | [`{spec.tag}`]({RELEASES}/tag/{spec.tag}) {_updated_badge(spec.tag)} |
-| Files | `{spec.stem}_{{season}}`, as `.parquet`, `.csv.gz` and `.rds` |
+| Files | `{spec.stem}_{{season}}`, as `.parquet` and `.csv.gz`, and `.rds` when the build machine can write it |
 | Seasons | {page.first_season} on, named for the year a season ends in |
 | Built by | [`{script}`](../../{script}) |
 | Built from | {page.source} |
