@@ -35,9 +35,9 @@ matchup_stints = load_ncaa_wbb_matchup_stints(seasons=[2026])
 | `away` | String | Away team, as stats.ncaa.org writes its name. |
 | `game_stint_num` | Int64 | Number of the stint in the game, from 1. A new one starts whenever either team substitutes. |
 | `period` | Int64 | Period of the game: 1 to 4 are the quarters and 5 and up overtime. Before 2015-16 the women played halves, so 3 and up is overtime. |
-| `start_seconds` | Int64 | Elapsed game seconds at which the stint began. |
-| `end_seconds` | Int64 | Elapsed game seconds at which the stint ended. |
-| `duration_seconds` | Int64 | Length of the stint in seconds. |
+| `start_seconds` | Int64 | Elapsed game seconds at the first event of the stint. |
+| `end_seconds` | Int64 | Elapsed game seconds at the last event of the stint, which can be a little before the five changed. |
+| `duration_seconds` | Int64 | Seconds from the first to the last event of the stint (end_seconds minus start_seconds); the time to the next substitution or the end of the period is not counted. |
 | `matchup_key` | String | home_lineup_key and away_lineup_key joined with _: the ten players on the floor. |
 | `home_lineup_key` | String | Id of the home five; joins to lineup_key in lineups when that has the same five. |
 | `away_lineup_key` | String | Id of the away five; joins to lineup_key in lineups when that has the same five. |

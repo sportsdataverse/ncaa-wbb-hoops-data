@@ -442,9 +442,9 @@ lineups:
 
 matchup_stints:
   game_stint_num: "Number of the stint in the game, from 1. A new one starts whenever either team substitutes."
-  start_seconds: "Elapsed game seconds at which the stint began."
-  end_seconds: "Elapsed game seconds at which the stint ended."
-  duration_seconds: "Length of the stint in seconds."
+  start_seconds: "Elapsed game seconds at the first event of the stint."
+  end_seconds: "Elapsed game seconds at the last event of the stint, which can be a little before the five changed."
+  duration_seconds: "Seconds from the first to the last event of the stint (end_seconds minus start_seconds); the time to the next substitution or the end of the period is not counted."
   matchup_key: "home_lineup_key and away_lineup_key joined with _: the ten players on the floor."
   home_lineup_key: "Id of the home five; joins to lineup_key in lineups when that has the same five."
   away_lineup_key: "Id of the away five; joins to lineup_key in lineups when that has the same five."
