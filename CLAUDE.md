@@ -121,6 +121,15 @@ Season is an ending-year `Int64` throughout the package, so 2024-25 is season
 `2025`. When the crosswalk grows again, the raw repo's `MAX_SEASON` guard must
 move with it — a stale guard doesn't fail loudly, it burns a capture campaign.
 
+## Dataset pages
+
+`docs/datasets/*.md` and the README table between the `datasets` markers are
+generated: `uv run python -m ncaa_wbb_data_build.docs`. CI runs it with `--check`.
+Column order and types are in `schemas.py`, meanings in `column_descriptions.yaml`
+(`shared` first, a dataset's own block wins). The builders read neither, so a new
+column still publishes; `tests/test_schemas.py` fails until both files have it.
+Check a meaning against the published data before writing it.
+
 ## Packaging
 
 Root `pyproject.toml` + `uv.lock`. **There is no `requirements.txt`.**
