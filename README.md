@@ -61,7 +61,8 @@ flowchart LR
 | model 02 | [`ncaa_wbb_rapm_within_team`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_rapm_within_team) | A player's share of their own team's results | 2010 to 2026 |
 
 - Seasons are the ending year: 2026 is the 2025-26 season.
-- Each release has one Parquet, one gzipped CSV and one RDS file per season, such as
+- Each release has one Parquet, one gzipped CSV and usually one RDS file per season (a failed RDS conversion doesn't
+  stop a publish), such as
   `ncaa_wbb_player_box_2026.parquet`. The Parquet files for stages 01 to 11 are also committed here, under
   `wbb/{dataset}/parquet/`.
 - The two ratings answer different questions. Use `ncaa_wbb_rapm` to compare players on different teams, and
@@ -117,14 +118,14 @@ Clone [`ncaa-wbb-hoops-raw`](https://github.com/sportsdataverse/ncaa-wbb-hoops-r
 uv sync --frozen
 SEASON=2026 bash scripts/run_build.sh                 # all eleven tables, written to wbb/, no upload
 SEASON=2026 DATASET=shots bash scripts/run_build.sh   # one table
-uv run python python/ncaa_wbb_99_schedule_master_creation.py   # then refresh the coverage files
+uv run python python/ncaa_wbb_99_schedule_master_creation.py --raw-root ../ncaa-wbb-hoops-raw   # then refresh the coverage files
 ```
 
 | To do this | Run | Uploads? |
 |---|---|---|
 | Build and publish one season | `SEASON=2026 bash scripts/run_publish.sh` | **Yes**, it replaces that season's files |
 | Compare the seasons here with the releases | `uv run python -m ncaa_wbb_data_build check` | No, but it needs `gh` signed in |
-| Rebuild the whole history | `DRY_RUN=1 bash scripts/run_historical_publish.sh` | **Yes** without `DRY_RUN=1` |
+| Rebuild the whole history | `START=2027 DRY_RUN=1 bash scripts/run_historical_publish.sh` | **Yes** without `DRY_RUN=1` |
 | Build one season of league-wide RAPM | `uv run python ops/build_rapm_league.py --league wbb --season 2026` | No |
 
 No table is built from another table's output, so any one can be built alone.
@@ -265,7 +266,8 @@ Related repositories:
 
 ## **Stage inventory**
 
-The numbers are a reading order. Each stage takes `--season`, and `--publish` to upload:
+The numbers are a reading order. Stages 01 to 11 are run as `<script> build --season 2026`, with `--publish` to
+upload. The two rating stages take `--league` and `--season` and have their own publishers in `ops/`:
 
 - `python/ncaa_wbb_01_team_ids_creation.py`
 - `python/ncaa_wbb_02_schedule_creation.py`
