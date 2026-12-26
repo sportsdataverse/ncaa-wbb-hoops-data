@@ -39,6 +39,8 @@ class Page:
     notes: str = ""
 
 
+_NO_IDS_2010 = "In 2010 the team ids and `espn_game_id` are null in every row."
+
 PAGES: dict[str, Page] = {
     "team_ids": Page(
         row="One Division I team in one season.",
@@ -68,6 +70,7 @@ PAGES: dict[str, Page] = {
         notes=(
             "Sort by `contest_id` and `game_play_number` for the order of play. Flags such as"
             " `points_in_paint` come from tags that older pages do not have; there they are null, not false."
+            f" {_NO_IDS_2010}"
         ),
     ),
     "player_box": Page(
@@ -76,12 +79,13 @@ PAGES: dict[str, Page] = {
         notes=(
             "The ending of a column says which part of the game it counts: `_trans` transition possessions,"
             " `_half` halfcourt possessions, `_ast` assisted and `_unast` unassisted shots."
+            f" {_NO_IDS_2010}"
         ),
     ),
     "team_box": Page(
         row="One team in one game.",
         source="The `team_box` family of each parsed game, counted from its plays.",
-        notes="Columns that start with `d_` are the opponent's.",
+        notes=f"Columns that start with `d_` are the opponent's. {_NO_IDS_2010}",
     ),
     "lineups": Page(
         row="One stint of one team's five players: from one substitution of theirs to the next.",
@@ -102,7 +106,10 @@ PAGES: dict[str, Page] = {
     "possessions": Page(
         row="One possession of a game.",
         source="The `possessions` family of each parsed game.",
-        notes="The scores are those after the possession's first event. `pts` is what the possession brought.",
+        notes=(
+            "The scores are those after the possession's first event. `pts` is what the possession brought."
+            f" {_NO_IDS_2010}"
+        ),
     ),
     "shots": Page(
         row="One field-goal attempt on the shot chart, with where it was taken.",

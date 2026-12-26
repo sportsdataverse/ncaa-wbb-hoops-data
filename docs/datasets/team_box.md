@@ -4,7 +4,7 @@
 
 One team in one game.
 
-Columns that start with `d_` are the opponent's.
+Columns that start with `d_` are the opponent's. In 2010 the team ids and `espn_game_id` are null in every row.
 
 | | |
 |---|---|

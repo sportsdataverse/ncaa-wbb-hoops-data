@@ -4,7 +4,7 @@
 
 One possession of a game.
 
-The scores are those after the possession's first event. `pts` is what the possession brought.
+The scores are those after the possession's first event. `pts` is what the possession brought. In 2010 the team ids and `espn_game_id` are null in every row.
 
 | | |
 |---|---|

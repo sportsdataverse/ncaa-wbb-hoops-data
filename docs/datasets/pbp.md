@@ -4,7 +4,7 @@
 
 One event of a game.
 
-Sort by `contest_id` and `game_play_number` for the order of play. Flags such as `points_in_paint` come from tags that older pages do not have; there they are null, not false.
+Sort by `contest_id` and `game_play_number` for the order of play. Flags such as `points_in_paint` come from tags that older pages do not have; there they are null, not false. In 2010 the team ids and `espn_game_id` are null in every row.
 
 | | |
 |---|---|

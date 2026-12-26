@@ -4,7 +4,7 @@
 
 One player in one game.
 
-The ending of a column says which part of the game it counts: `_trans` transition possessions, `_half` halfcourt possessions, `_ast` assisted and `_unast` unassisted shots.
+The ending of a column says which part of the game it counts: `_trans` transition possessions, `_half` halfcourt possessions, `_ast` assisted and `_unast` unassisted shots. In 2010 the team ids and `espn_game_id` are null in every row.
 
 | | |
 |---|---|
