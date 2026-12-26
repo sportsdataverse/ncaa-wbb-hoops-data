@@ -1,4 +1,4 @@
-"""Put each posted score on its own team before the play-by-play and the schedule are built.
+"""Put each posted score on its own team before the play-by-play, schedule and possessions are built.
 
 stats.ncaa.org writes a few pages' Score cell home-first where every other page writes it away-first, nearly
 all of them neutral-site games. Raw games parsed before sportsdataverse-py #2089 carry those scores on the
@@ -42,7 +42,7 @@ def orient_scores(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     Also puts right what was read off the posted scores: the running score where it isn't the rebuilt one, and
     ``score_rebuilt_flag``. Returns ``rows`` itself when nothing is swapped, else new rows; ``rows`` is never
-    changed, because the matchup stints and the possessions are built from it too.
+    changed, because the matchup stints are built from it too.
     """
     if not rows:
         return rows
@@ -69,3 +69,24 @@ def orient_scores(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if r["score_rebuilt_flag"] is not None:
                 r["score_rebuilt_flag"] = po != rb
     return out
+
+
+def orient_possessions(
+    possessions: list[dict[str, Any]], rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """One game's possessions with the scores of :func:`orient_scores`.
+
+    A possession's score is the one on its first play-by-play row. Returns ``possessions`` itself when nothing in
+    ``rows``, the game's parsed play-by-play, is swapped.
+    """
+    out = orient_scores(rows)
+    if out is rows:
+        return possessions
+    first: dict[Any, dict[str, Any]] = {}
+    for r in out:
+        first.setdefault(r["poss_num"], r)
+    return [
+        {**p, "home_score": r["home_score"], "away_score": r["away_score"]}
+        for p in possessions
+        for r in (first[p["poss_num"]],)
+    ]

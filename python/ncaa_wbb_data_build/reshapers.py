@@ -13,7 +13,7 @@ from typing import Any
 import polars as pl
 from sportsdataverse.mbb.mbb_ncaa_descriptors import add_ncaa_pbp_columns
 
-from ncaa_wbb_data_build.score_order import orient_scores
+from ncaa_wbb_data_build.score_order import orient_possessions, orient_scores
 
 
 def _dig(d: Any, *keys: str) -> Any:
@@ -168,6 +168,8 @@ def extract_family(
         rows = [_flatten_lineup_row(r) for r in rows]
     elif family == "pbp":
         rows = orient_scores(rows)
+    elif family == "possessions":
+        rows = orient_possessions(rows, final.get("pbp") or [])
     elif family == "team_stats":
         rows = _overtime_as_period(rows)
     if not rows:

@@ -8,7 +8,7 @@ import pytest
 
 from ncaa_wbb_data_build.derived import schedule
 from ncaa_wbb_data_build.reshapers import extract_family
-from ncaa_wbb_data_build.score_order import orient_scores
+from ncaa_wbb_data_build.score_order import orient_possessions, orient_scores
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RAW = FIXTURES / "raw_root" / "wbb" / "json"
@@ -53,7 +53,7 @@ def test_a_swapped_game_is_put_right_and_the_raw_rows_are_not_touched():
     assert [(r["home_score"], r["away_score"]) for r in out] == [
         (r["away_score"], r["home_score"]) for r in rows
     ]
-    assert rows == before  # the matchup stints and the possessions read these rows
+    assert rows == before  # the matchup stints read these rows
     keep = [k for k in rows[0] if k not in ("home_score", "away_score")]
     assert [[r[k] for k in keep] for r in out] == [[r[k] for k in keep] for r in rows]
 
@@ -97,6 +97,31 @@ def test_the_published_files_use_it(cid):
 
     assert (pbp["home_score"].max(), pbp["away_score"].max()) == _points(game["pbp"])
     assert (row["home_score"], row["away_score"]) == _points(game["pbp"])
+
+
+@pytest.mark.parametrize("cid", [SWAPPED, MIXED])
+def test_the_possessions_start_from_the_same_scores(cid):
+    game = _game(cid)
+    sides = ("home_score", "away_score")
+    first: dict = {}
+    for r in orient_scores(game["pbp"]):
+        first.setdefault(r["poss_num"], tuple(r[c] for c in sides))
+    before = copy.deepcopy(game["possessions"])
+    out = orient_possessions(game["possessions"], game["pbp"])
+
+    assert [tuple(p[c] for c in sides) for p in out] == [
+        first[p["poss_num"]] for p in before
+    ]
+    assert out != before and game["possessions"] == before
+    keep = [k for k in before[0] if k not in sides]
+    assert [[p[k] for k in keep] for p in out] == [[p[k] for k in keep] for p in before]
+    frame = extract_family(game, "possessions", season=2025, contest_id=cid)
+    assert frame.select(sides).rows() == [tuple(p[c] for c in sides) for p in out]
+
+
+def test_the_possessions_of_a_right_game_are_returned_as_they_are():
+    game = _game(RIGHT[0])
+    assert orient_possessions(game["possessions"], game["pbp"]) is game["possessions"]
 
 
 def test_no_rows_and_no_scores():
