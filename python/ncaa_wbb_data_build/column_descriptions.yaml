@@ -522,7 +522,7 @@ linescore:
 
 team_stats:
   stat: "Name of the stat as the page prints it. The same stat can have two names (Fouls and PF, FB pts and Fastbreak Pts)."
-  period: "total for the game, or 1st Period to 4th Period. Overtime has no row of its own: it is only in the total."
+  period: "total for the game, 1st Period to 4th Period, then 1stOT, 2ndOT and so on in an overtime game."
   away_team: "Away team's name."
   away_value: "Away team's value as printed, so text: a count, a percentage (52.83) or minutes (200:00)."
   home_team: "Home team's name."
