@@ -231,7 +231,7 @@ holds three or more externally gated seasons. With an even number of gated seaso
 tests the higher of the two middle values, not their average.
 
 Since 2026-09-01 the producer also writes `orapm_se` / `drapm_se` / `rapm_net_se`
-(in the 2027 `ncaa_wbb_rapm` asset; the 2011-2026 assets have no `*_se` columns), the ridge-POSTERIOR standard errors (additive columns; the coefficients are
+(in every `ncaa_wbb_rapm` asset, 2011-2027, since the 2026-12-26 republish), the ridge-POSTERIOR standard errors (additive columns; the coefficients are
 unchanged). Gate 5 checks them on every season: `sigma2` era band, SE falls
 with playing time (Spearman(possessions, `rapm_net_se`) <= -0.80 AND the
 top-possession-decile median `rapm_net_se` strictly below the
