@@ -28,7 +28,7 @@ python/
   ncaa_wbb_data_build/          # the build package (installed by uv sync)
     cli.py  config.py  build.py  ingest.py  derived.py
     reshapers.py  io.py  publish.py  rds.py  master.py  _logging.py  __main__.py
-  ncaa_wbb_NN_*_creation.py     # numbered stage shims, 01..11 (+ 99)
+  ncaa_wbb_NN_*_creation.py     # numbered stage shims, 01..14 (+ 99)
 scripts/      # run_build.sh, run_publish.sh
 tests/        # suite + fixtures/ at repo ROOT
 wbb/          # schedule master + coverage only -- no dataset tree built yet
@@ -54,6 +54,9 @@ iterates, so it is also the order a full build runs in):
 | 09 | matchup_stints | derived |
 | 10 | possessions | direct |
 | 11 | shots | direct |
+| 12 | linescore | direct |
+| 13 | team_stats | direct |
+| 14 | officials | direct |
 | 99 | *(schedule master)* | cross-dataset — RESERVED, not a registry entry |
 
 Stage 99 (`master.py` + `ncaa_wbb_99_schedule_master_creation.py`) is the D34
@@ -73,7 +76,7 @@ you QUERY, but both are derived independently from the raw payloads when you
 BUILD. `tests/test_stage_inventory.py` gates the shim set AND that the numbers
 ascend with registry order — renumbering one without the other fails it.
 
-`config.REGISTRY` is the dataset registry: 6 datasets are **direct** extracts
+`config.REGISTRY` is the dataset registry: 9 datasets are **direct** extracts
 of a top-level key in each game's parsed JSON, the other 5 are **derived** from
 the parsed payloads, the raw roster files, or the crosswalk. `README.md` has
 the authoritative per-dataset table.

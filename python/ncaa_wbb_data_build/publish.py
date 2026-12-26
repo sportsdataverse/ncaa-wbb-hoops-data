@@ -217,8 +217,8 @@ def published_assets(tag: str, repo: str = DEFAULT_REPO) -> set[str]:
             ``run_historical_publish.sh`` would rebuild and re-upload the entire
             history while reporting a clean run.
 
-    ONE ``gh`` call per TAG, not per (dataset, season): a sweep costs 11 calls
-    instead of 187, and the 2026-08-12 MBB publish burned its API quota on
+    ONE ``gh`` call per TAG, not per (dataset, season): a sweep costs 14 calls
+    instead of 238, and the 2026-08-12 MBB publish burned its API quota on
     per-unit polling and earned a 403 partway through.
     """
     return _gh_release_assets(tag, repo) or set()

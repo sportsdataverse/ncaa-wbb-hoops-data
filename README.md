@@ -25,7 +25,7 @@ It is an unofficial dataset. A few games have no page on the site, so a season c
 
 ```mermaid
 flowchart LR
-  RAW[ncaa-wbb-hoops-raw<br/>one parsed file per game] -->|05 to 08, 10, 11| G[pbp, player_box, team_box,<br/>lineups, possessions, shots]
+  RAW[ncaa-wbb-hoops-raw<br/>one parsed file per game] -->|05 to 08, 10 to 14| G[pbp, player_box, team_box,<br/>lineups, possessions, shots,<br/>linescore, team_stats, officials]
   RAW -->|02, 04, 09| D[schedule, rosters,<br/>matchup_stints]
   RAW -->|03, roster files| T[team_rosters]
   PY[sportsdataverse-py<br/>team id table] -->|01| I[team_ids]
@@ -44,7 +44,8 @@ flowchart LR
 
 ## **What it produces**
 
-Each name links to a page with every column and what it means. Every table starts in 2010, except `shots` (2019).
+Each name links to a page with every column and what it means. Every table starts in 2010, except `shots` (2019)
+and `linescore`, `team_stats` and `officials` (2027).
 
 <!-- BEGIN GENERATED: datasets -->
 
@@ -61,6 +62,9 @@ Each name links to a page with every column and what it means. Every table start
 | 09 | [`matchup_stints`](docs/datasets/matchup_stints.md) | derived | One stretch of a game with the same ten players on the floor. | The `pbp` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_matchup_stints%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
 | 10 | [`possessions`](docs/datasets/possessions.md) | direct | One possession of a game. | The `possessions` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_possessions%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
 | 11 | [`shots`](docs/datasets/shots.md) | direct | One field-goal attempt on the shot chart, with where it was taken. | The `shots` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_shots%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 12 | [`linescore`](docs/datasets/linescore.md) | direct | One team in one period of a game, with the points it scored. | The `linescore` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_linescore%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 13 | [`team_stats`](docs/datasets/team_stats.md) | direct | One team stat of a game, for the whole game or one period, with both teams' values. | The `team_stats` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_team_stats%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 14 | [`officials`](docs/datasets/officials.md) | direct | One official who worked a game. | The `officials` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_officials%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
 | 99 | *(schedule master)* | cross-dataset | Not a dataset: an index of which contest has which data. | All of the above; see below. | |
 
 <!-- END GENERATED: datasets -->
@@ -75,7 +79,7 @@ Two player ratings are built from those tables:
 - Seasons are the ending year: 2026 is the 2025-26 season.
 - Each release has one Parquet, one gzipped CSV and usually one RDS file per season (a failed RDS conversion doesn't
   stop a publish), such as
-  `ncaa_wbb_player_box_2026.parquet`. The Parquet files for stages 01 to 11 are also committed here, under
+  `ncaa_wbb_player_box_2026.parquet`. The Parquet files for stages 01 to 14 are also committed here, under
   `wbb/{dataset}/parquet/`.
 - The two ratings answer different questions. Use `ncaa_wbb_rapm` to compare players on different teams, and
   `ncaa_wbb_rapm_within_team` only to compare teammates.
@@ -119,7 +123,8 @@ With [`wehoop`](https://wehoop.sportsdataverse.org):
 box <- wehoop::load_ncaa_wbb_player_box(seasons = 2026)
 ```
 
-Every release above has a loader in both packages, named `load_` and then the release name.
+Every release above has a loader in both packages, named `load_` and then the release name, except `linescore`,
+`team_stats` and `officials`, which have none yet.
 
 ### **Build a season**
 
@@ -128,7 +133,7 @@ Clone [`ncaa-wbb-hoops-raw`](https://github.com/sportsdataverse/ncaa-wbb-hoops-r
 
 ```sh
 uv sync --frozen
-SEASON=2026 bash scripts/run_build.sh                 # all eleven tables, written to wbb/, no upload
+SEASON=2026 bash scripts/run_build.sh                 # all fourteen tables, written to wbb/, no upload
 SEASON=2026 DATASET=shots bash scripts/run_build.sh   # one table
 uv run python python/ncaa_wbb_99_schedule_master_creation.py --raw-root "${NCAA_WBB_RAW_ROOT:-../ncaa-wbb-hoops-raw}"   # then refresh the coverage files
 ```
@@ -174,6 +179,9 @@ ncaa-wbb-hoops-data/
 │   ├── ncaa_wbb_09_matchup_stints_creation.py
 │   ├── ncaa_wbb_10_possessions_creation.py
 │   ├── ncaa_wbb_11_shots_creation.py
+│   ├── ncaa_wbb_12_linescore_creation.py
+│   ├── ncaa_wbb_13_team_stats_creation.py
+│   ├── ncaa_wbb_14_officials_creation.py
 │   ├── ncaa_wbb_99_schedule_master_creation.py
 │   ├── ncaa_wbb_model_01_rapm_league.py
 │   └── ncaa_wbb_model_02_rapm_within_team.py
@@ -278,7 +286,7 @@ Related repositories:
 
 ## **Stage inventory**
 
-The numbers are a reading order. Stages 01 to 11 are run as `<script> build --season 2026`, with `--publish` to
+The numbers are a reading order. Stages 01 to 14 are run as `<script> build --season 2026`, with `--publish` to
 upload. The two rating stages take `--league` and `--season` and have their own publishers in `ops/`:
 
 - `python/ncaa_wbb_01_team_ids_creation.py`
@@ -292,6 +300,9 @@ upload. The two rating stages take `--league` and `--season` and have their own 
 - `python/ncaa_wbb_09_matchup_stints_creation.py`
 - `python/ncaa_wbb_10_possessions_creation.py`
 - `python/ncaa_wbb_11_shots_creation.py`
+- `python/ncaa_wbb_12_linescore_creation.py`
+- `python/ncaa_wbb_13_team_stats_creation.py`
+- `python/ncaa_wbb_14_officials_creation.py`
 - `python/ncaa_wbb_99_schedule_master_creation.py` (every season, no arguments needed)
 - `python/ncaa_wbb_model_01_rapm_league.py`
 - `python/ncaa_wbb_model_02_rapm_within_team.py`

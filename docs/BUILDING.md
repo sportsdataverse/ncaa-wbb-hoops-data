@@ -69,7 +69,7 @@ is missing, and 2 when GitHub could not be read. Afterwards, run stage 99 so the
 
 ## Tests
 
-`uv run pytest -q` needs no network. `tests/test_e2e.py` builds all eleven tables from real saved games in
+`uv run pytest -q` needs no network. `tests/test_e2e.py` builds every table from real saved games in
 `tests/fixtures/raw_root/wbb/` and checks that each file is written, has rows, keeps its columns after a round trip and
 stores ids as text.
 

@@ -1,6 +1,6 @@
 """Derived datasets -- the 5 non-family datasets.
 
-Unlike the 6 DIRECT datasets (see ``reshapers.extract_family``), these are
+Unlike the 9 DIRECT datasets (see ``reshapers.extract_family``), these are
 not a straight extract of a parsed-JSON top-level key:
 
 - ``team_ids``: the bundled stats.ncaa.org crosswalk from sdv-py

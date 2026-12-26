@@ -151,6 +151,10 @@ def extract_family(
     frame = pl.DataFrame(rows, infer_schema_length=None)
     if family == "pbp":
         frame = _augment_pbp(frame, contest_id)
+    elif family == "officials":
+        # Null in every game that names no crew roles: without the cast the
+        # column's type would depend on which games a season holds.
+        frame = frame.with_columns(pl.col("role").cast(pl.Utf8))
     elif family == "lineups" and "start_min" in frame.columns:
         frame = frame.with_columns(
             pl.col("start_min")
