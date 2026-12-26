@@ -31,7 +31,18 @@ Files then download one game at a time into `NCAA_WBB_CACHE`, which suits a test
 - **RDS** is only uploaded. It needs an R installation that has the `arrow` package. If the first `Rscript` found lacks
   it, set `SDV_RSCRIPT` to one that has it. When the conversion fails, the upload goes on with a warning and without a new
   RDS file, so read the log. An older RDS file can then stay on the release, or be uploaded again from
-  `wbb/_release_build/`, beside newer Parquet and CSV files. Fix the R setup and publish that season again.
+  `wbb/_release_build/`, beside newer Parquet and CSV files.
+
+To replace an old RDS file, fix the R setup and publish that season again. That writes the new file to
+`wbb/_release_build/{dataset}/`, but when the Parquet file has not changed the log says `unchanged asset(s) skipped` and
+the old RDS file stays on the release. Upload the new one by hand, then compare the two checksums:
+
+```sh
+gh release upload TAG wbb/_release_build/DATASET/FILE.rds --repo sportsdataverse/sportsdataverse-data --clobber
+gh api repos/sportsdataverse/sportsdataverse-data/releases/tags/TAG \
+  --jq '.assets[] | select(.name == "FILE.rds") | .digest'
+sha256sum wbb/_release_build/DATASET/FILE.rds
+```
 
 ## Publishing
 
