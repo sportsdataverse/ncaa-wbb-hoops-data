@@ -44,19 +44,31 @@ flowchart LR
 
 ## **What it produces**
 
+Each name links to a page with every column and what it means. Every table starts in 2010, except `shots` (2019).
+
+<!-- BEGIN GENERATED: datasets -->
+
+| NN | dataset | type | one row is | built from | release |
+|---|---|---|---|---|---|
+| 01 | [`team_ids`](docs/datasets/team_ids.md) | derived | One Division I team in one season. | The `ncaa_wbb_team_ids` table that ships with sportsdataverse-py. It reads no games. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_team_ids%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 02 | [`schedule`](docs/datasets/schedule.md) | derived | One game with play-by-play: the two teams, the date and the final score. | The `pbp` family of each parsed game, since the parsed files have no schedule of their own. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_schedule%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 03 | [`team_rosters`](docs/datasets/team_rosters.md) | derived | One player on one team's season roster. | The roster pages captured in ncaa-wbb-hoops-raw, not the parsed games. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_team_rosters%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 04 | [`rosters`](docs/datasets/rosters.md) | derived | One player who appears in a team's box scores in the season, with the number of games. | The `player_box` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_rosters%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 05 | [`pbp`](docs/datasets/pbp.md) | direct | One event of a game. | The `pbp` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_pbp%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 06 | [`player_box`](docs/datasets/player_box.md) | direct | One player in one game. | The `player_box` family of each parsed game, counted from its plays. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_player_box%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 07 | [`team_box`](docs/datasets/team_box.md) | direct | One team in one game. | The `team_box` family of each parsed game, counted from its plays. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_team_box%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 08 | [`lineups`](docs/datasets/lineups.md) | direct | One stint of one team's five players: from one substitution of theirs to the next. | The `lineups` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_lineups%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 09 | [`matchup_stints`](docs/datasets/matchup_stints.md) | derived | One stretch of a game with the same ten players on the floor. | The `pbp` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_matchup_stints%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 10 | [`possessions`](docs/datasets/possessions.md) | direct | One possession of a game. | The `possessions` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_possessions%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 11 | [`shots`](docs/datasets/shots.md) | direct | One field-goal attempt on the shot chart, with where it was taken. | The `shots` family of each parsed game. | ![updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fsportsdataverse%2Fsportsdataverse-data%2Freleases%2Fdownload%2Fncaa_wbb_shots%2Ftimestamp.json&query=%24.last_updated&label=updated&style=flat-square) |
+| 99 | *(schedule master)* | cross-dataset | Not a dataset: an index of which contest has which data. | All of the above; see below. | |
+
+<!-- END GENERATED: datasets -->
+
+Two player ratings are built from those tables:
+
 | Stage | Release | What a row is | Seasons |
 |---|---|---|---|
-| 01 | [`team_ids`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_team_ids) | One row per team and season, from the id table bundled in `sportsdataverse-py` | 2010 on |
-| 02 | [`schedule`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_schedule) | One row per game, taken from its play-by-play | 2010 on |
-| 03 | [`team_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_team_rosters) | One row per player, team and season | 2010 on |
-| 04 | [`rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_rosters) | The players who appear in box scores, by team | 2010 on |
-| 05 | [`pbp`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_pbp) | Every play, with the score, the clock and the five players on each side | 2010 on |
-| 06 | [`player_box`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_player_box) | One row per player and game, with possessions and on-court results | 2010 on |
-| 07 | [`team_box`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_team_box) | One row per team and game | 2010 on |
-| 08 | [`lineups`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_lineups) | One row per five-player unit and stint | 2010 on |
-| 09 | [`matchup_stints`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_matchup_stints) | One row per stretch with the same ten players on the floor | 2010 on |
-| 10 | [`possessions`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_possessions) | One row per possession | 2010 on |
-| 11 | [`shots`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_shots) | Every located shot, from 2019 on | 2019 on |
 | model 01 | [`ncaa_wbb_rapm`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_rapm) | A player's rating on one league-wide scale | 2011 on |
 | model 02 | [`ncaa_wbb_rapm_within_team`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_wbb_rapm_within_team) | A player's share of their own team's results | 2010 to 2026 |
 
