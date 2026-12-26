@@ -4,7 +4,8 @@ Stages 1-2 of the league-RAPM chain (``ops/publish_rapm_league.py`` is
 stage 3)::
 
     possessions + team_rosters + name_changes (this repo's published trees)
-      -> mbb_ncaa_rapm_input   (xwalk -> alias expansion -> slot resolution)
+      -> mbb_ncaa_floor_names  (xwalk -> alias expansion -> name links)
+      -> mbb_ncaa_rapm_input   (slot resolution)
       -> mbb_ncaa_rapm_league  (matchup stints -> sparse joint O/D ridge)
       -> team_aggregate -> GATES -> parquet + completion manifest
 
@@ -132,11 +133,9 @@ import sys
 from pathlib import Path
 
 import polars as pl
+from sportsdataverse.mbb.mbb_ncaa_floor_names import link_floor_names
 from sportsdataverse.mbb.mbb_ncaa_rapm_input import (
     build_person_keys,
-    build_player_xwalk,
-    expand_xwalk_aliases,
-    observed_pairs,
     resolve_possessions,
 )
 from sportsdataverse.mbb.mbb_ncaa_rapm_league import (
@@ -436,10 +435,7 @@ def resolve_season(league: str, season: int, bridge: pl.DataFrame) -> "dict | No
         name_changes = pl.read_parquet(nc_f).filter(
             pl.col("season").cast(pl.Utf8) == str(season)
         )
-    xwalk = build_player_xwalk(rosters)
-    xwalk = expand_xwalk_aliases(
-        xwalk, observed_pairs(possessions), name_changes=name_changes
-    )
+    xwalk = link_floor_names(possessions, rosters, name_changes=name_changes)
     resolved = resolve_possessions(possessions, xwalk, non_di="drop")
     stints = aggregate_stints(resolved)
     usable = int(stints["n_poss"].sum() or 0)

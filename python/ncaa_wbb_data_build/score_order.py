@@ -1,4 +1,4 @@
-"""Put each posted score on its own team before the play-by-play, schedule and possessions are built.
+"""Put each posted score on its own team before the play-by-play, schedule, possessions and stints are built.
 
 stats.ncaa.org writes a few pages' Score cell home-first where every other page writes it away-first, nearly
 all of them neutral-site games. Raw games parsed before sportsdataverse-py #2089 carry those scores on the
@@ -42,7 +42,7 @@ def orient_scores(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     Also puts right what was read off the posted scores: the running score where it isn't the rebuilt one, and
     ``score_rebuilt_flag``. Returns ``rows`` itself when nothing is swapped, else new rows; ``rows`` is never
-    changed, because the matchup stints are built from it too.
+    changed.
     """
     if not rows:
         return rows

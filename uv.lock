@@ -1448,7 +1448,7 @@ docs = [
 requires-dist = [
     { name = "polars", specifier = ">=2.0,<3" },
     { name = "requests" },
-    { name = "sportsdataverse", git = "https://github.com/sportsdataverse/sportsdataverse-py?rev=703e834a0be271dde1c30c2dec24b5962a5cd104" },
+    { name = "sportsdataverse", git = "https://github.com/sportsdataverse/sportsdataverse-py?rev=2b3368ec97ae6904734f96bbfed3bf26b71b927b" },
     { name = "tqdm" },
 ]
 
@@ -3189,7 +3189,7 @@ wheels = [
 [[package]]
 name = "sportsdataverse"
 version = "0.2.0"
-source = { git = "https://github.com/sportsdataverse/sportsdataverse-py?rev=703e834a0be271dde1c30c2dec24b5962a5cd104#703e834a0be271dde1c30c2dec24b5962a5cd104" }
+source = { git = "https://github.com/sportsdataverse/sportsdataverse-py?rev=2b3368ec97ae6904734f96bbfed3bf26b71b927b#2b3368ec97ae6904734f96bbfed3bf26b71b927b" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "cyclopts", marker = "python_full_version >= '3.11'" },

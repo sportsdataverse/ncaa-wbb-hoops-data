@@ -271,7 +271,7 @@ def matchup_stints(finals: list[dict], season: int) -> pl.DataFrame:
             continue
         try:
             game = _matchup_stints_game(
-                pl.DataFrame(rows, infer_schema_length=None),
+                pl.DataFrame(orient_scores(rows), infer_schema_length=None),
                 str(final["contest_id"]),
                 season,
             )
