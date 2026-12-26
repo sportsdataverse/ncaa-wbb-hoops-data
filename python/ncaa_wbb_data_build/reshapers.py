@@ -7,6 +7,7 @@ build a frame from those rows and pin ``contest_id``/``season`` onto it.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import polars as pl
@@ -129,6 +130,26 @@ def _augment_pbp(frame: pl.DataFrame, contest_id: str) -> pl.DataFrame:
     return out.drop("game_id") if stand_in else out
 
 
+_OVERTIME = re.compile(r"\d+(?:st|nd|rd|th)\s*OT", re.I)
+
+
+def _overtime_as_period(rows: "list[dict]") -> "list[dict]":
+    """Put a stat's overtime rows back under the stat.
+
+    Until the fix in sportsdataverse-py the parser read the page's overtime label as a
+    stat of its own: ``stat="1stOT", period="total"`` right after the rows of the stat
+    it splits. Rows the fixed parser wrote pass through unchanged.
+    """
+    out, stat = [], None
+    for row in rows:
+        if _OVERTIME.fullmatch(row.get("stat") or ""):
+            row = {**row, "stat": stat, "period": row["stat"]}
+        else:
+            stat = row.get("stat")
+        out.append(row)
+    return out
+
+
 def extract_family(
     final: dict, family: str, *, season: int, contest_id: str
 ) -> pl.DataFrame:
@@ -143,6 +164,8 @@ def extract_family(
     rows = final.get(family) or []
     if family == "lineups":
         rows = [_flatten_lineup_row(r) for r in rows]
+    elif family == "team_stats":
+        rows = _overtime_as_period(rows)
     if not rows:
         # pl.DataFrame([]) is 0x0 -- with_columns would broadcast the
         # literals to 1 row instead of 0. Build the empty frame with an

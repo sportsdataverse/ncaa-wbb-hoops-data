@@ -32,7 +32,7 @@ team_stats = pl.read_parquet(
 |---|---|---|
 | `contest_id` | String | stats.ncaa.org contest (game) id, stored as text (for example "3728200"). |
 | `stat` | String | Name of the stat as the page prints it. The same stat can have two names (Fouls and PF, FB pts and Fastbreak Pts). |
-| `period` | String | total for the game, or 1st Period to 4th Period. Overtime has no row of its own: it is only in the total. |
+| `period` | String | total for the game, 1st Period to 4th Period, then 1stOT, 2ndOT and so on in an overtime game. |
 | `away_team` | String | Away team's name. |
 | `away_value` | String | Away team's value as printed, so text: a count, a percentage (52.83) or minutes (200:00). |
 | `home_team` | String | Home team's name. |
