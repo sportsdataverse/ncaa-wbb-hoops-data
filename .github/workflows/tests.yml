@@ -11,9 +11,9 @@ name: tests
 on:
   push:
     branches: [main]
-    paths: ['python/**', 'tests/**', 'models/**', 'pyproject.toml', 'uv.lock', '.github/workflows/tests.yml']
+    paths: ['python/**', 'tests/**', 'models/**', 'docs/datasets/**', 'README.md', 'pyproject.toml', 'uv.lock', '.github/workflows/tests.yml']
   pull_request:
-    paths: ['python/**', 'tests/**', 'models/**', 'pyproject.toml', 'uv.lock', '.github/workflows/tests.yml']
+    paths: ['python/**', 'tests/**', 'models/**', 'docs/datasets/**', 'README.md', 'pyproject.toml', 'uv.lock', '.github/workflows/tests.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,8 @@ jobs:
             ops
             scripts
             /models
+            /docs/datasets
+            /README.md
             pyproject.toml
             uv.lock
           sparse-checkout-cone-mode: false
@@ -55,3 +57,6 @@ jobs:
 
       - name: Run the build-package suite
         run: uv run --no-sync pytest -q
+
+      - name: Dataset pages are current
+        run: uv run --no-sync python -m ncaa_wbb_data_build.docs --check
