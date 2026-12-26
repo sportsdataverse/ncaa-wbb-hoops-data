@@ -56,12 +56,12 @@ writeup for the league-wide model, computed at render time from the local
 sweep outputs (`ops/out_league/`), the committed evaluation card, and the
 committed Torvik oracle fixture.
 
-**Release status.** The `ncaa_wbb_rapm` assets were last published on
-2026-08-24, before the producer gained the posterior standard errors
-(PR #17). They have 11 columns (`season` … `estimand`) and **no**
-`orapm_se`, `drapm_se` or `rapm_net_se`. The SEs and intervals below
-describe the current producer output in `ops/out_league/`; the release
-gains them at the next republish.
+**Release status.** Every `ncaa_wbb_rapm` asset, 2011–2027, was published again
+on 2026-12-26, after the full rebuild of the parsed games. All of them have 14
+columns, including the posterior standard errors `orapm_se`, `drapm_se` and
+`rapm_net_se` (PR #17). Assets for 2011–2026 downloaded before that date have
+no SE columns. Each season is still rated on its own. The tables and figures
+below were rendered before the rebuild.
 
 **Model.** Ridge regression (λ = 1000) over the possession-weighted stint design matrix: each player has an offense column (+1 while she is on offense)
 and a defense column (−1 while she is on defense), plus one home-court column
@@ -77,7 +77,7 @@ the λ no-op incident (a ridge that silently fit unregularized) is exactly
 the class of bug that survives rank-based checks.
 
 **Uncertainty.** The producer writes `orapm_se`, `drapm_se` and
-`rapm_net_se` (not yet in the release; see *Release status*) — the ridge **posterior** standard errors,
+`rapm_net_se` (in every release asset; see *Release status*) — the ridge **posterior** standard errors,
 `sqrt(σ̂² · diag((XᵀWX + λI)⁻¹))`, with σ̂² the possession-weighted residual
 variance on n − df_eff degrees of freedom (df_eff = trace of the ridge hat
 matrix) and the net SE including the O/D posterior covariance. Under the
@@ -397,7 +397,7 @@ is a tier, not a ranking.
   the SPM-prior result below).
 - **Resolved (2026-09-01, PR #17):** exact standard errors — the ridge
   posterior SEs are written as `orapm_se` / `drapm_se` / `rapm_net_se`
-  (producer output; not yet in the release assets),
+  (in every release asset since 2026-12-26),
   validated by a split-half calibration gate (sampling-SE coverage at the
   0.954 nominal in every season) and shown as ±2·SE intervals above. Finding
   worth keeping: at λ = 1000 the posterior SE is ≈2.3× the estimate's
