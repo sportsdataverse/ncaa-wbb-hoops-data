@@ -35,8 +35,8 @@ pbp = load_ncaa_wbb_pbp(seasons=[2026])
 | `clock` | String | Time left in the period, MM:SS. |
 | `game_time` | String | Time elapsed since the opening tip, MM:SS. |
 | `game_seconds` | Int64 | Seconds elapsed since the opening tip, counting on through every period and overtime. |
-| `home_score` | Int64 | Home score after the event, as the NCAA page posts it. home_running_score is the corrected one. |
-| `away_score` | Int64 | Away score after the event, as the NCAA page posts it. away_running_score is the corrected one. |
+| `home_score` | Int64 | Home score after the event, as the NCAA page posts it, but on the right team where the page swaps the two. home_running_score is the corrected one. |
+| `away_score` | Int64 | Away score after the event, as the NCAA page posts it, but on the right team where the page swaps the two. away_running_score is the corrected one. |
 | `event_team` | String | Team credited with the event. |
 | `event_description` | String | Text of the event as the NCAA page writes it: the player or team, the action and any details. |
 | `player_1` | String | Main player of the event (shooter, fouler, rebounder) as FIRST.LAST; TEAM for a team event. |
