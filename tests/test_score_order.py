@@ -4,9 +4,10 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import polars as pl
 import pytest
 
-from ncaa_wbb_data_build.derived import schedule
+from ncaa_wbb_data_build.derived import matchup_stints, schedule
 from ncaa_wbb_data_build.reshapers import extract_family
 from ncaa_wbb_data_build.score_order import orient_possessions, orient_scores
 
@@ -53,7 +54,7 @@ def test_a_swapped_game_is_put_right_and_the_raw_rows_are_not_touched():
     assert [(r["home_score"], r["away_score"]) for r in out] == [
         (r["away_score"], r["home_score"]) for r in rows
     ]
-    assert rows == before  # the matchup stints read these rows
+    assert rows == before
     keep = [k for k in rows[0] if k not in ("home_score", "away_score")]
     assert [[r[k] for k in keep] for r in out] == [[r[k] for k in keep] for r in rows]
 
@@ -97,6 +98,21 @@ def test_the_published_files_use_it(cid):
 
     assert (pbp["home_score"].max(), pbp["away_score"].max()) == _points(game["pbp"])
     assert (row["home_score"], row["away_score"]) == _points(game["pbp"])
+
+
+@pytest.mark.parametrize("cid", [SWAPPED, MIXED])
+def test_the_stints_add_up_to_the_final_score(cid):
+    game = _game(cid)
+    stints = matchup_stints([game], 2026).select(pl.col("home_pts", "away_pts"))
+    # a stint ends with the score of its last row, and needs ten named players on the floor
+    floor = [
+        r
+        for r in orient_scores(game["pbp"])
+        if all(r[f"{side}_{i}"] for side in ("home", "away") for i in range(1, 6))
+    ]
+
+    assert stints.sum().row(0) == (floor[-1]["home_score"], floor[-1]["away_score"])
+    assert min(stints.min().row(0)) >= 0
 
 
 @pytest.mark.parametrize("cid", [SWAPPED, MIXED])
