@@ -18,13 +18,8 @@ wanting to fetch a page here, the work belongs in `-raw` instead. One exception:
 fetches one static Torvik ratings CSV for the league-RAPM oracle. Torvik is not a
 `-raw` source, and every capture is committed under `ops/oracle/`.
 
-`README.md` carries the nine-dataset table (six direct extracts of a parsed-JSON
-key, three derived from other datasets), the format policy, and the run order.
-
-**Note the input state:** the sibling `ncaa-wbb-hoops-raw` has no `wbb/raw/` or
-`wbb/json/` tree yet — the pbp capture campaign still needs a run — and this
-repo's own `wbb/` output tree is currently empty. Builds here will have nothing
-to ingest until that lands.
+`README.md` carries the dataset table and the stage list. `docs/BUILDING.md` carries
+the input contract, the format policy, publishing, name changes and both RAPM builds.
 
 ## Layout
 
@@ -72,13 +67,6 @@ the master (denominator, from the RAW repo's D33 schedule master), the
 game-grain dataset gets a flag for free. `test_stage_inventory.py` skips 99
 because it has no registry entry by design.
 
-**WBB divergence from the MBB twin:** the raw capture campaign has not run, so
-`../ncaa-wbb-hoops-raw/wbb/json/` is empty, no dataset has been built, and
-every `in_*` is 0 over an 88,590-contest / 2011-2026 denominator. The master
-also has no game-detail columns (date/teams/score): those come from the built
-`schedule` dataset, which does not exist here yet. Re-run stage 99 after the
-capture lands and both gaps close on their own.
-
 That sequence is a **reading order** — identity/reference first, then per-game
 events and box, then the lineup-grain frames — **not a dependency chain.** No
 dataset is built from another dataset's output: every one is a pure function of
@@ -109,16 +97,13 @@ tree today holds exactly `wbb/schedule_master.parquet`). **When the writer
 renames, the fallback drops.** Removing it before then breaks ingest against
 every existing raw checkout.
 
-## Season coverage — the README section is stale
+## Season coverage
 
-`README.md` has a "The season ceiling: 2025" section claiming the bundled WBB
-crosswalk (`sportsdataverse/wbb/data/ncaa_teamids_wbb.csv`, read via
-`sportsdataverse.wbb.wbb_ncaa_team_ids.ncaa_wbb_team_ids()`) stops at
-2024-25. **That is no longer true** — the crosswalk gained its 2025-26 rows,
-and `tests/test_derived.py::test_team_ids_2026_season_is_populated` now locks
-that season 2026 resolves like any other (the old `height == 0` assertion was
-replaced). The sibling raw repo lifted its matching `MAX_SEASON` guard to 2026
-in `f6153441` for the same reason.
+The tables start with season 2010 (`shots` with 2019). Team ids come from the WBB
+crosswalk bundled in sportsdataverse-py (`sportsdataverse/wbb/data/ncaa_teamids_wbb.csv`,
+read via `sportsdataverse.wbb.wbb_ncaa_team_ids.ncaa_wbb_team_ids()`).
+`tests/test_derived.py::test_team_ids_2026_season_is_populated` locks that season 2026
+resolves like any other.
 
 Season is an ending-year `Int64` throughout the package, so 2024-25 is season
 `2025`. When the crosswalk grows again, the raw repo's `MAX_SEASON` guard must
@@ -175,7 +160,7 @@ bash scripts/cron_weekly_rapm_league.sh               # droplet cron, Mondays No
 - `.github/workflows/orphan_scripts.yml` — the shared `sportsdataverse/.github`
   gate: every entry in `scripts/` must be referenced by a runbook, a workflow,
   or another script. Both `run_build.sh` and `run_publish.sh` are documented in
-  `README.md` and above.
+  `README.md`, `docs/BUILDING.md` and above.
 
 ## Commit Convention
 
