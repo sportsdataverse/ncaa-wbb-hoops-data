@@ -36,7 +36,8 @@ still succeeds. `contest_id` stays text everywhere: never cast it to a number.
 
 `scripts/run_publish.sh` builds and uploads one season, and `scripts/cron_publish_current.sh` does the same every
 morning in season, then commits `wbb/` and pushes to `main`. It refuses to run on another branch or with uncommitted
-changes. A season with no saved games writes nothing.
+changes. A season with no saved games writes no game tables. `team_ids` comes from a list inside
+sportsdataverse-py and `team_rosters` from the roster pages, so those two can still be written and uploaded.
 
 `scripts/run_historical_publish.sh` rebuilds and publishes every season, newest first:
 
@@ -45,13 +46,14 @@ changes. A season with no saved games writes nothing.
 | `START`, `END` | 2026, 2010 | Newest and oldest season |
 | `DATASETS` | all | Table names, separated by spaces |
 | `DRY_RUN=1` | off | Builds without uploading |
-| `FORCE=1` | off | Builds seasons it would otherwise skip |
+| `FORCE=1` | off | Builds seasons it would otherwise skip. Needed after a change to the build code |
 
 - It skips a season only when the release already holds its Parquet and CSV files, and checks every release at the end.
 - It can be stopped and started again.
 
-`uv run python -m ncaa_wbb_data_build check` lists the seasons that are here but not on a release. It ends with 1 when there are
-any, and 2 when GitHub could not be read. Afterwards, run stage 99 so the coverage files match.
+`uv run python -m ncaa_wbb_data_build check` lists the seasons that are here but not on a release. A season counts as
+published once its Parquet and CSV files are there: a missing RDS file is not reported. It ends with 1 when any season
+is missing, and 2 when GitHub could not be read. Afterwards, run stage 99 so the coverage files match.
 
 ## Tests
 
@@ -80,6 +82,8 @@ dropdown  <option value="768547579">Miah Meyer      <- current
 ```sh
 uv run python ops/build_name_changes.py --league wbb
 ```
+
+It reads a checkout on disk. If `NCAA_WBB_RAW_ROOT` is an address, add `--raw-root` with the path of a local one.
 
 ~3 minutes over 93,884 games -> 658 name-changes, written to
 `wbb/name_changes/parquet/ncaa_wbb_name_changes.parquet`
