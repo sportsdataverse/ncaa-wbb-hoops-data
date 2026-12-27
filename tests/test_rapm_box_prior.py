@@ -161,6 +161,13 @@ def test_a_player_with_too_few_games_borrows_the_league_error(box, spm):
     )
 
 
+def test_no_prior_error_without_a_player_who_has_enough_games(box, spm):
+    two = box["contest_id"].unique().sort()[: rbp.MIN_JACKKNIFE_GAMES - 1]
+    short = box.filter(pl.col("contest_id").is_in(two.implode()))
+    with pytest.raises(ValueError, match="no prior error"):
+        rbp.prior_error(spm, short, _exposure(short))
+
+
 def test_the_box_model_learns_only_from_the_seasons_it_is_given(box):
     feats = rbp.box_features(box)
     rapm = feats.select(

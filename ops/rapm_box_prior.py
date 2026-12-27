@@ -100,7 +100,12 @@ def box_features(box: pl.DataFrame) -> pl.DataFrame:
 def _ridge(
     z: np.ndarray, y: np.ndarray, w: np.ndarray, alpha: float
 ) -> "tuple[np.ndarray, float]":
-    """Weighted ridge on standardised features; intercept unpenalised."""
+    """Weighted ridge on features standardised over all rows; ``y`` centred on its mean.
+
+    On a subset of the rows (:func:`_pick_alpha`'s folds) ``z`` is only nearly
+    centred, so the intercept is not quite the unpenalised one. That is the
+    candidate as tested; ``models/REGISTRY.md`` has what it changes.
+    """
     y0 = float(np.average(y, weights=w))
     zw = z * w[:, None]
     g = z.T @ zw + alpha * np.eye(z.shape[1])
@@ -216,7 +221,13 @@ def prior_error(
     """Delete-one-game jackknife of each prior: ``orapm_prior_se``, ``drapm_prior_se``, ``prior_od_cov``.
 
     Same ``box`` as :func:`box_features`. The box model's coefficients are held
-    fixed, so their own error (shared by every player) is not in it.
+    fixed, so their own error (shared by every player) is not in it. Nor is a
+    player's own pull on the league mean that :func:`spm_prior` subtracts: leaving
+    it out overstates his error by his share of possessions, under 0.1%.
+
+    Raises:
+        ValueError: nobody has :data:`MIN_JACKKNIFE_GAMES` games, so there is no
+            error to measure or to lend.
     """
     g = (
         box.group_by("person_id", "contest_id")
@@ -253,6 +264,11 @@ def prior_error(
         .sort("person_id")
     )
     have = p.drop_nulls()
+    if have.is_empty():
+        raise ValueError(
+            f"no player has {MIN_JACKKNIFE_GAMES} games with a possession: "
+            "there is no prior error to measure or to borrow"
+        )
     w = have["o_poss"].cast(pl.Float64)
     league = {k: float((have[k] * w * w).sum() / w.sum()) for k in ("vo", "vd", "c")}
     s = pl.col("poss") / (pl.col("poss") + shrink_k)

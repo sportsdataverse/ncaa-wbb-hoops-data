@@ -122,7 +122,9 @@ the floor only.
       (``split_half_se_check(refit=...)``) and every pooled season must be split
       by the same parity, or the halves share possessions and the coverage is
       inflated by construction. The box prior failed this gate until its own
-      error was added to the standard errors.
+      error was added to the standard errors. Its two halves share one box model
+      (fitted on earlier seasons' whole games), whose own error the check does
+      not cover: ``models/REGISTRY.md``.
 
 Usage::
 
