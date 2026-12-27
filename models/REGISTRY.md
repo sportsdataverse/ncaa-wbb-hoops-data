@@ -43,8 +43,13 @@ Notes:
 `ops/build_rapm_league.py --estimator pooled_spm` builds it for either league; the publisher
 refuses it and it writes no evaluation card. It is the pool above, shrunk toward a box-score
 prior (`ops/rapm_box_prior.py`) with the prior's own error added to every standard error. That
-error was the missing piece in the 2026-09-02 result below: with it, sampling coverage is inside
-[0.92, 0.98] in all 22 league-seasons checked.
+error was the missing piece in the 2026-09-02 result below.
+
+This repo's own sweep (2011 to 2026, 2026-12-27) passes every gate in all 16 seasons (2011 to
+2020 have no Torvik figure to check against). 2011 and 2012 have no full window and fall back
+to `flat`. In the other 14, sampling coverage of the net rating is 0.940 to 0.948 against the
+[0.92, 0.98] band, gate 5(b) is -0.822 to -0.852 against its -0.80 ceiling, and σ̂² runs from
+11,695.0 (2013) to 12,379.8 (2026).
 
 Scored once, on 2013, the one season never scored before, under a rule written beforehand
 (sportsdataverse-py `tools/models/cbb_rapm_prior_se/compare.py`): held-out game margins miss by
