@@ -38,6 +38,21 @@ Notes:
 - WBB is HALVES before season 2016 (the quarters model silently empties those
   seasons) — inherited by everything downstream of `possessions`.
 
+## Candidate, NOT published: the box prior on the 3-season pool (2026-12-26)
+
+`ops/build_rapm_league.py --estimator pooled_spm` builds it for either league; the publisher
+refuses it and it writes no evaluation card. It is the pool above, shrunk toward a box-score
+prior (`ops/rapm_box_prior.py`) with the prior's own error added to every standard error. That
+error was the missing piece in the 2026-09-02 result below: with it, sampling coverage is inside
+[0.92, 0.98] in all 22 league-seasons checked.
+
+Scored once, on 2013, the one season never scored before, under a rule written beforehand
+(sportsdataverse-py `tools/models/cbb_rapm_prior_se/compare.py`): held-out game margins miss by
+0.059 points less for men (95% 0.031 to 0.086) and 0.123 less for women (0.078 to 0.168) than
+the same pool without the prior. Gate 5(b) stays as it is; women's pool fails it in 2020, 2021
+and 2024 without the prior and passes every season with it. Publishing it is a republish and
+the owner's decision.
+
 ## Evaluated, NOT adopted here: multi-year pooling and the SPM prior (2026-09-02)
 
 Both levers measured better than the flat baseline on point estimates (PR #19: pooling

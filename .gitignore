@@ -199,4 +199,4 @@ wbb/_release_build/**/*.rds
 # these via actions/upload-artifact ("publish stays manual", 30-day retention),
 # so they are build OUTPUT, not tracked files. ops/ tracks the scripts only.
 models/ledger.jsonl
-ops/out_league/
+ops/out_league*/

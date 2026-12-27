@@ -215,6 +215,10 @@ uv run python ops/publish_rapm_league.py --league wbb
 uv run python ops/publish_rapm_league.py --league wbb --publish
 ```
 
+`--estimator pooled_spm` builds an unpublished candidate instead: three seasons for either
+league, shrunk toward a box-score prior (`ops/rapm_box_prior.py`; also reads `player_box`).
+It writes to `ops/out_league_pooled_spm` and the publisher refuses it. See `models/REGISTRY.md`.
+
 Publishing is gated, floors frozen from the observed 2026-08-24 validation
 sweep and NEVER lowered (`--min-spearman` may only raise): usable-possession
 fraction >= 0.65 (this is what excludes the degenerate 2010 corpus),

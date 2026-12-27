@@ -54,8 +54,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -74,6 +74,13 @@ from sportsdataverse.mbb.mbb_ncaa_rapm_league import (
     solve_rapm_league,
     team_aggregate,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import rapm_box_prior  # noqa: E402
+from rapm_box_prior import SPM_TARGET_SEASONS, spm_prior  # noqa: E402
+
+#: Read by sportsdataverse-py ``tools/models/cbb_rapm_prior_se``.
+_BOX_COUNTS = rapm_box_prior.BOX_COUNTS
 
 _ROOT = Path(__file__).resolve().parents[4]
 _DATA = {
@@ -97,8 +104,6 @@ MULTI_YEAR_WINDOW = 3  # seasons t-2 .. t
 DECAY_GRID = (0.25, 0.5, 0.75)
 SPM_SHRINK_GRID = (0.0, 100.0, 300.0)  # prior scaled by poss / (poss + k)
 TEST_GAME_MODULUS = 4  # a game is held out iff int(contest_id) % 4 == 0
-SPM_TARGET_SEASONS = 3  # SPM coefficients fitted on baseline RAPM of t-3 .. t-1
-SPM_MIN_POSS = 400  # target-noise floor on the SPM training rows
 BOOTSTRAP_DRAWS = 2000
 POSS_BINS = ((0, 200), (200, 500), (500, 1000), (1000, 10**9))
 
@@ -320,21 +325,6 @@ def stacked_stints(
 # ------------------------------------------------------------------------- spm
 
 
-_BOX_COUNTS = [
-    "pts", "orb", "drb", "ast", "stl", "blk", "tov", "pf",
-    "fga", "fgm", "tpa", "tpm", "fta", "ftm",
-    "rima", "rimm", "mida", "midm", "pbacka", "pbackm",
-    "blk_rim", "blk_mid", "blk_three", "fgm_ast",
-]  # fmt: skip
-SPM_FEATURES = [f"{c}_p100" for c in _BOX_COUNTS] + [
-    "ts_pct",
-    "efg_pct",
-    "tp_rate",
-    "ft_rate",
-    "mins_per_poss",
-]
-
-
 def box_features(
     league: str,
     season: int,
@@ -349,41 +339,11 @@ def box_features(
     f = _file(league, "player_box", season)
     if not f.is_file():
         raise FileNotFoundError(f"{league} {season}: no player_box")
-    pb = pl.read_parquet(f).select(
-        "contest_id", "player_id", "mins", "o_poss", *_BOX_COUNTS
-    )
-    pb = pb.with_columns(pl.col("contest_id").cast(pl.Int64, strict=False))
+    key = bridge.filter(pl.col("season") == season)
+    box = rapm_box_prior.person_box(pl.read_parquet(f), key)
     if contest_ids is not None:
-        pb = pb.filter(pl.col("contest_id").is_in(list(contest_ids)))
-    key = bridge.filter(pl.col("season") == season).select("player_id", "person_id")
-    pb = pb.join(key, on="player_id", how="inner")
-    tot = pb.group_by("person_id").agg(
-        pl.col("o_poss").sum().alias("o_poss"),
-        pl.col("mins").sum().alias("mins"),
-        *[pl.col(c).sum().alias(c) for c in _BOX_COUNTS],
-    )
-    tot = tot.filter(pl.col("o_poss") > 0)
-    p100 = 100.0 / pl.col("o_poss")
-    return tot.select(
-        "person_id",
-        pl.col("o_poss"),
-        *[(pl.col(c) * p100).alias(f"{c}_p100") for c in _BOX_COUNTS],
-        (pl.col("pts") / (2.0 * (pl.col("fga") + 0.44 * pl.col("fta")))).alias(
-            "ts_pct"
-        ),
-        ((pl.col("fgm") + 0.5 * pl.col("tpm")) / pl.col("fga")).alias("efg_pct"),
-        (pl.col("tpa") / pl.col("fga")).alias("tp_rate"),
-        (pl.col("fta") / pl.col("fga")).alias("ft_rate"),
-        (pl.col("mins") / pl.col("o_poss")).alias("mins_per_poss"),
-    ).with_columns(
-        # A player with zero FGA makes every shooting ratio 0/0 or x/0: polars gives
-        # NaN for the first and +/-inf for the second, and fill_nan alone would let
-        # the inf through into the design matrix.
-        [
-            pl.when(pl.col(c).is_finite()).then(pl.col(c)).otherwise(0.0).alias(c)
-            for c in SPM_FEATURES
-        ]
-    )
+        box = box.filter(pl.col("contest_id").is_in(list(contest_ids)))
+    return rapm_box_prior.box_features(box)
 
 
 def fit_spm(
@@ -398,121 +358,13 @@ def fit_spm(
     the exact quantity under test. Fitting on this repo's own ``player_box`` keeps
     the id space, the era and the target identical.
     """
-    rows = []
-    for s in range(target - SPM_TARGET_SEASONS, target):
-        if s not in baselines:
-            continue
-        feats = box_features(
-            league, s, bridge
-        )  # full season: it is strictly in the past
-        tgt = baselines[s].select(
-            pl.col("player_id").alias("person_id"),
-            "orapm",
-            "drapm",
-            (pl.col("off_poss") + pl.col("def_poss")).alias("poss"),
-        )
-        rows.append(
-            feats.join(tgt, on="person_id", how="inner")
-            .filter(pl.col("poss") >= SPM_MIN_POSS)
-            .with_columns(pl.lit(s).alias("_season"))
-        )
-    if not rows:
-        raise RuntimeError(
-            f"fit_spm: no prior-season baselines available for target {target}"
-        )
-    train = pl.concat(rows, how="vertical")
-    x = train.select(SPM_FEATURES).to_numpy().astype(np.float64)
-    w = train["poss"].to_numpy().astype(np.float64)
-    seasons = train["_season"].to_numpy()
-    mean = np.average(x, axis=0, weights=w)
-    sd = np.sqrt(np.average((x - mean) ** 2, axis=0, weights=w))
-    sd[sd == 0] = 1.0
-    z = (x - mean) / sd
-    models = {}
-    for side in ("orapm", "drapm"):
-        y = train[side].to_numpy().astype(np.float64)
-        alpha = _pick_alpha(z, y, w, seasons)
-        models[side] = (*_ridge(z, y, w, alpha), alpha)
-    return {
-        "models": models,
-        "mean": mean,
-        "sd": sd,
-        "n_train": train.height,
-        "alphas": {k: v[2] for k, v in models.items()},
-        "seasons": sorted(set(int(s) for s in seasons)),
-    }
-
-
-def _ridge(
-    z: np.ndarray, y: np.ndarray, w: np.ndarray, alpha: float
-) -> "tuple[np.ndarray, float]":
-    """Weighted ridge on already-standardised features; intercept unpenalised."""
-    y0 = float(np.average(y, weights=w))
-    zw = z * w[:, None]
-    g = z.T @ zw + alpha * np.eye(z.shape[1])
-    return np.linalg.solve(g, zw.T @ (y - y0)), y0
-
-
-def _pick_alpha(
-    z: np.ndarray, y: np.ndarray, w: np.ndarray, seasons: np.ndarray
-) -> float:
-    """Leave-one-SEASON-out weighted MSE. Grouping by season, never a bare KFold:
-    the panel repeats people within a season, and a random split would leak them."""
-    grid = np.logspace(-2, 5, 29)
-    uniq = sorted(set(seasons.tolist()))
-    if len(uniq) < 2:
-        return float(grid[len(grid) // 2])
-    best, best_mse = grid[0], math.inf
-    for a in grid:
-        num = den = 0.0
-        for s in uniq:
-            te = seasons == s
-            coef, y0 = _ridge(z[~te], y[~te], w[~te], float(a))
-            err = y[te] - (z[te] @ coef + y0)
-            num += float(np.sum(w[te] * err**2))
-            den += float(np.sum(w[te]))
-        if num / den < best_mse:
-            best, best_mse = float(a), num / den
-    return float(best)
-
-
-def spm_prior(
-    spm: dict, feats: pl.DataFrame, exposure: pl.DataFrame, shrink_k: float = 0.0
-) -> pl.DataFrame:
-    """Apply an SPM fit to a season's box rates -> a ``prior_mean`` frame.
-
-    ``shrink_k`` scales each prediction by ``poss / (poss + k)``: a 20-possession
-    player's box RATES are noise, and an unshrunk prior would hand the ridge that
-    noise as a confident centre. ``k = 0`` is the unshrunk SPM; the value used is
-    picked on the development seasons (:data:`SPM_SHRINK_GRID`).
-
-    Predictions are then re-centred to possession-weighted mean zero on the players
-    the fit will actually rate, because the RAPM scale is centred by construction;
-    an off-centre prior would shift the whole league.
-    """
-    z = (feats.select(SPM_FEATURES).to_numpy().astype(np.float64) - spm["mean"]) / spm[
-        "sd"
-    ]
-    pred = {side: z @ coef + y0 for side, (coef, y0, _a) in spm["models"].items()}
-    out = feats.select(
-        pl.col("person_id").alias("player_id"),
-        pl.Series("orapm_prior", pred["orapm"]),
-        pl.Series("drapm_prior", pred["drapm"]),
-    ).join(exposure, on="player_id", how="inner")
-    if shrink_k > 0:
-        out = out.with_columns(
-            [
-                (pl.col(c) * pl.col("poss") / (pl.col("poss") + shrink_k)).alias(c)
-                for c in ("orapm_prior", "drapm_prior")
-            ]
-        )
-    w = out["poss"].to_numpy().astype(np.float64)
-    return out.select(
-        "player_id",
-        *[
-            (pl.col(c) - float(np.average(out[c].to_numpy(), weights=w))).alias(c)
-            for c in ("orapm_prior", "drapm_prior")
-        ],
+    return rapm_box_prior.fit_spm(
+        {
+            # full season: it is strictly in the past
+            s: (box_features(league, s, bridge), baselines[s])
+            for s in range(target - SPM_TARGET_SEASONS, target)
+            if s in baselines
+        }
     )
 
 
