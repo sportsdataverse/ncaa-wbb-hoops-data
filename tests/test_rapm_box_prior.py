@@ -1,0 +1,234 @@
+"""The box prior of ``ops/rapm_box_prior.py`` and the guards around the candidate estimator.
+
+Rates, priors and their jackknife errors are checked on one team's real season against a
+plain recomputation. The build itself is gated by its own split-half checks; what is
+tested here is that a candidate can never be chosen, written over or published by accident.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ops"))
+
+import build_rapm_league as build  # noqa: E402
+import publish_rapm_league as publish  # noqa: E402
+import rapm_box_prior as rbp  # noqa: E402
+
+LEAGUE = (
+    "mbb" if (ROOT / "ops" / "oracle" / "ncaa_mbb_torvik.parquet").is_file() else "wbb"
+)
+
+
+@pytest.fixture(scope="module")
+def box() -> pl.DataFrame:
+    path = ROOT / "tests" / "fixtures" / "rapm_box_prior" / "player_box.parquet"
+    raw = pl.read_parquet(path)
+    ids = raw.select("player_id").unique()
+    return rbp.person_box(
+        raw, ids.with_columns(("p" + pl.col("player_id")).alias("person_id"))
+    )
+
+
+@pytest.fixture(scope="module")
+def spm(box) -> dict:
+    """A box model whose weights are known: offense follows points, defense follows steals."""
+    x = rbp.box_features(box).select(rbp.SPM_FEATURES).to_numpy()
+    n = len(rbp.SPM_FEATURES)
+    o, d = np.zeros(n), np.zeros(n)
+    o[rbp.SPM_FEATURES.index("pts_p100")], d[rbp.SPM_FEATURES.index("stl_p100")] = (
+        2.0,
+        1.0,
+    )
+    sd = x.std(axis=0)
+    sd[sd == 0] = 1.0
+    return {
+        "models": {"orapm": (o, 0.5, 1.0), "drapm": (d, 0.0, 1.0)},
+        "mean": x.mean(axis=0),
+        "sd": sd,
+    }
+
+
+def _exposure(box: pl.DataFrame) -> pl.DataFrame:
+    return (
+        box.group_by("person_id")
+        .agg((2.0 * pl.col("o_poss").sum()).alias("poss"))
+        .rename({"person_id": "player_id"})
+    )
+
+
+def test_rates_are_season_totals_over_possessions(box):
+    feats = rbp.box_features(box)
+    assert feats.height == box.filter(pl.col("o_poss") > 0)["person_id"].n_unique()
+    top = feats.sort("o_poss", descending=True).row(0, named=True)
+    rows = box.filter(pl.col("person_id") == top["person_id"])
+    pts, fga, fta, poss = (rows[c].sum() for c in ("pts", "fga", "fta", "o_poss"))
+    assert top["pts_p100"] == pytest.approx(100 * pts / poss)
+    assert top["ts_pct"] == pytest.approx(pts / (2 * (fga + 0.44 * fta)))
+    values = feats.select(rbp.SPM_FEATURES).to_numpy()
+    assert np.isfinite(values).all(), "a player with no attempts must not carry a NaN"
+
+
+def test_a_prior_is_shrunk_by_exposure_and_centred(box, spm):
+    feats, exposure = rbp.box_features(box), _exposure(box)
+    raw = rbp.spm_prior(spm, feats, exposure, 0.0).join(exposure, on="player_id")
+    kept = rbp.spm_prior(spm, feats, exposure, 100.0).join(exposure, on="player_id")
+    for df in (raw, kept):
+        assert float((df["orapm_prior"] * df["poss"]).sum()) == pytest.approx(
+            0, abs=1e-6
+        )
+    # Undo the centring by differencing two players: only the shrink is left.
+    a, b = raw.sort("poss").row(0, named=True), raw.sort("poss").row(-1, named=True)
+    pred = dict(
+        zip(
+            feats["person_id"],
+            rbp._predict(spm, feats.select(rbp.SPM_FEATURES).to_numpy())[:, 0],
+        )
+    )
+    ka, kb = (r["poss"] / (r["poss"] + 100.0) for r in (a, b))
+    k = dict(zip(kept["player_id"], kept["orapm_prior"]))
+    ia, ib = a["player_id"], b["player_id"]
+    assert k[ib] - k[ia] == pytest.approx(kb * pred[ib] - ka * pred[ia])
+    assert b["orapm_prior"] - a["orapm_prior"] == pytest.approx(pred[ib] - pred[ia])
+
+
+def test_prior_error_is_the_delete_one_game_jackknife(box, spm):
+    exposure = _exposure(box)
+    got = rbp.prior_error(spm, box, exposure, 100.0)
+    assert got.height == rbp.box_features(box).height
+    pid = exposure.sort("poss", descending=True)["player_id"][0]
+    rows = box.filter((pl.col("person_id") == pid) & (pl.col("o_poss") > 0))
+    games = rows["contest_id"].unique().to_list()
+    preds = np.array(
+        [
+            rbp._predict(
+                spm,
+                rbp.box_features(rows.filter(pl.col("contest_id") != g))
+                .select(rbp.SPM_FEATURES)
+                .to_numpy(),
+            )[0]
+            for g in games
+        ]
+    )
+    n, dev = len(games), preds - preds.mean(axis=0)
+    poss = exposure.filter(pl.col("player_id") == pid)["poss"][0]
+    keep = poss / (poss + 100.0)
+    row = got.filter(pl.col("player_id") == pid).row(0, named=True)
+    assert row["orapm_prior_se"] == pytest.approx(
+        keep * np.sqrt((n - 1) / n * (dev[:, 0] ** 2).sum())
+    )
+    assert row["drapm_prior_se"] == pytest.approx(
+        keep * np.sqrt((n - 1) / n * (dev[:, 1] ** 2).sum())
+    )
+    assert row["prior_od_cov"] == pytest.approx(
+        keep**2 * (n - 1) / n * (dev[:, 0] * dev[:, 1]).sum()
+    )
+
+
+def test_a_player_with_too_few_games_borrows_the_league_error(box, spm):
+    pid = (
+        box.group_by("person_id")
+        .agg(pl.col("o_poss").sum())
+        .sort("o_poss")["person_id"][-1]
+    )
+    games = (
+        box.filter((pl.col("person_id") == pid) & (pl.col("o_poss") > 0))["contest_id"]
+        .unique()
+        .sort()
+    )
+    short = box.filter(
+        (pl.col("person_id") != pid) | pl.col("contest_id").is_in(games[:2].implode())
+    )
+    row = (
+        rbp.prior_error(spm, short, _exposure(short))
+        .filter(pl.col("player_id") == pid)
+        .row(0, named=True)
+    )
+    full = (
+        rbp.prior_error(spm, box, _exposure(box))
+        .filter(pl.col("player_id") == pid)
+        .row(0, named=True)
+    )
+    assert (
+        np.isfinite(row["orapm_prior_se"])
+        and row["orapm_prior_se"] > full["orapm_prior_se"]
+    )
+
+
+def test_no_prior_error_without_a_player_who_has_enough_games(box, spm):
+    two = box["contest_id"].unique().sort()[: rbp.MIN_JACKKNIFE_GAMES - 1]
+    short = box.filter(pl.col("contest_id").is_in(two.implode()))
+    with pytest.raises(ValueError, match="no prior error"):
+        rbp.prior_error(spm, short, _exposure(short))
+
+
+def test_the_box_model_learns_only_from_the_seasons_it_is_given(box):
+    feats = rbp.box_features(box)
+    rapm = feats.select(
+        pl.col("person_id").alias("player_id"),
+        (0.3 * pl.col("pts_p100")).alias("orapm"),
+        (0.3 * pl.col("stl_p100")).alias("drapm"),
+        pl.lit(500).alias("off_poss"),
+        pl.lit(500).alias("def_poss"),
+    )
+    fit = rbp.fit_spm({2011: (feats, rapm), 2012: (feats, rapm)})
+    assert fit["seasons"] == [2011, 2012] and fit["n_train"] == 2 * feats.height
+    pred = rbp._predict(fit, feats.select(rbp.SPM_FEATURES).to_numpy())[:, 0]
+    assert np.corrcoef(pred, rapm["orapm"].to_numpy())[0, 1] > 0.99
+    with pytest.raises(RuntimeError, match="no earlier season"):
+        rbp.fit_spm({})
+
+
+def _cached(usable: float) -> dict:
+    return {"stints": pl.DataFrame(), "usable_fraction": usable, "n_games": 1}
+
+
+@pytest.mark.parametrize("league", ["mbb", "wbb"])
+def test_the_candidate_is_built_only_when_asked_for(league):
+    cache = {("season", league, s): _cached(0.9) for s in (2011, 2012)}
+    bridge = pl.DataFrame()
+    default = "pooled" if league in build.POOLED_LEAGUES else "flat"
+    assert build.choose_estimator(league, 2013, bridge, cache)["estimator"] == default
+    asked = build.choose_estimator(league, 2013, bridge, cache, candidate=True)
+    assert asked["estimator"] == build.CANDIDATE and sorted(asked["pool"]) == [
+        2011,
+        2012,
+    ]
+    cache["season", league, 2011] = _cached(
+        0.28
+    )  # a short window is what it publishes today
+    assert (
+        build.choose_estimator(league, 2013, bridge, cache, candidate=True)["estimator"]
+        == "flat"
+    )
+
+
+def test_the_publisher_refuses_a_candidate():
+    ok = {
+        "gates_passed": True,
+        "estimand": "league",
+        "estimator": "pooled",
+        "external_gate": "passed",
+        "torvik_spearman": 0.98,
+        "torvik_teams": 350,
+    }
+    assert publish.check_league_gate_record(ok, LEAGUE, 2024) is None
+    for bad in (build.CANDIDATE, None, "other"):
+        assert "estimator" in publish.check_league_gate_record(
+            {**ok, "estimator": bad}, LEAGUE, 2024
+        )
+    assert build.CANDIDATE not in build.ESTIMATORS
+
+
+def test_a_candidate_cannot_be_written_over_the_published_build(monkeypatch, capsys):
+    argv = ["x", "--league", LEAGUE, "--season", "2013", "--estimator", build.CANDIDATE]
+    monkeypatch.setattr(sys, "argv", [*argv, "--out", str(ROOT / "ops" / "out_league")])
+    with pytest.raises(SystemExit):
+        build.main()
+    assert "--out must not be" in capsys.readouterr().err

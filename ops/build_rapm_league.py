@@ -23,14 +23,20 @@ on: out-of-sample game-margin MAE 8.8849 -> 8.7900 (mbb) and 9.7711 -> 9.4912
 (wbb), better in 10/10 seasons, pooled game-cluster bootstrap 95% CIs
 excluding zero; harness ``ops/experiments/rapm_stabilization.py``.
 
-Two things it deliberately does NOT do, both because a frozen publish gate says
-so rather than because the work was left undone:
+**``--estimator pooled_spm`` is a candidate, never published by default**
+(2026-12-26): the same 3-season pool, shrunk toward a box-score prior
+(``ops/rapm_box_prior.py``) instead of zero, for BOTH leagues, with the prior's own
+error added to every standard error (``prior_variance=True``). Without that term it
+failed gate 5(d) -- the interval left out the prior's sampling variability and came
+out ~35% too narrow. With it, it passed a rule written beforehand: on 2013, the one
+season never scored, held-out game margins miss by 0.059 points less (mbb) and 0.123
+less (wbb) than the same pool without the prior, and gate 5(d) holds
+(sportsdataverse-py ``tools/models/cbb_rapm_prior_se/compare.py``). It writes to its
+own folder, leaves the evaluation card alone, and ``publish_rapm_league.py`` refuses
+it. Publishing it is a separate decision.
 
-* **The SPM prior is not applied.** It won every point-estimate criterion and it
-  FAILS gate 5(d) below -- ``solve_rapm_league`` treats the prior mean as a
-  fixed constant, so the published interval omits the prior's own sampling
-  variability and comes out ~35% too narrow. Measured per lever by
-  ``ops/experiments/rapm_se_calibration.py``.
+One thing the default deliberately does NOT do, because a frozen publish gate says so:
+
 * **WBB does not pool.** Its pooled fit fails gate 5(b) on 2021 and 2024; see
   :data:`POOLED_LEAGUES` for the numbers and for the two ways it could be made
   to pass, both of which are refused.
@@ -115,7 +121,10 @@ the floor only.
       Under a non-flat estimator the refit must BE that estimator
       (``split_half_se_check(refit=...)``) and every pooled season must be split
       by the same parity, or the halves share possessions and the coverage is
-      inflated by construction. This is the gate the SPM prior fails.
+      inflated by construction. The box prior failed this gate until its own
+      error was added to the standard errors. Its two halves share one box model
+      (fitted on earlier seasons' whole games), whose own error the check does
+      not cover: ``models/REGISTRY.md``.
 
 Usage::
 
@@ -146,6 +155,7 @@ from sportsdataverse.mbb.mbb_ncaa_rapm_league import (
     solve_rapm_league,
     split_half_se_check,
     stack_seasons,
+    stint_exposure,
     team_aggregate,
 )
 
@@ -153,6 +163,7 @@ from sportsdataverse.mbb.mbb_ncaa_rapm_league import (
 # runpy.run_path from python/ncaa_{lg}_model_01_rapm_league.py, where it is not
 # on sys.path. Insert it so the sibling ops modules import either way.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rapm_box_prior  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _DATA = {
@@ -188,8 +199,8 @@ UNGATED_SEASONS = {"mbb": set(), "wbb": set(range(2011, 2021))}
 #: Default estimator (2026-09-02): the decayed-weight 3-season pool, measured
 #: against the flat single-season ridge over ten held-out seasons per league
 #: before being switched on (see ``ops/experiments/rapm_stabilization.py`` and
-#: the report it points at). The box-score-plus-minus prior is NOT applied --
-#: it fails gate 5(d); see :data:`ESTIMATORS` and the module docstring.
+#: the report it points at). The box-score prior is a candidate only; see
+#: :data:`CANDIDATE` and the module docstring.
 #: Hyperparameters were FROZEN on development seasons 2014-2015 and are not
 #: re-tuned here: the two leagues chose different values on the same grid.
 MULTI_YEAR_WINDOW = 3  # seasons t-2 .. t
@@ -204,6 +215,11 @@ DECAY = {"mbb": 0.5, "wbb": 0.75}
 #: two-season pool is a third quantity that would need a third band from a sweep
 #: of its own.
 ESTIMATORS = ("flat", "pooled")
+
+#: Built only on request (``--estimator``), for any league whose full window is
+#: available, and refused by the publisher. A season without a full window falls
+#: back to ``flat``, the same as it publishes today.
+CANDIDATE = "pooled_spm"
 
 #: Leagues whose full-window seasons publish POOLED (2026-09-02).
 #:
@@ -272,6 +288,12 @@ SIGMA2_BAND = {
     ("wbb", "flat"): (10000.0, 14000.0),
     ("mbb", "pooled"): (11000.0, 15000.0),
     ("wbb", "pooled"): (10000.0, 14000.0),
+    # Same rule, on this estimator's own 14 seasons (2013-2026, 2026-12-26 sweep in
+    # sportsdataverse-py compare_{lg}_{coverage,rest}.json):
+    #   mbb  12600.0 (2014) .. 13341.3 (2026)  ->  [11000, 15000]
+    #   wbb  11695.0 (2013) .. 12379.8 (2026)  ->  [10000, 14000]
+    ("mbb", CANDIDATE): (11000.0, 15000.0),
+    ("wbb", CANDIDATE): (10000.0, 14000.0),
 }
 SE_SPEARMAN_CEILING = -0.80
 SE_POSTERIOR_COVERAGE_FLOOR = 0.95
@@ -475,7 +497,11 @@ def _cached_season(
 
 
 def choose_estimator(
-    league: str, season: int, bridge: pl.DataFrame, cache: dict
+    league: str,
+    season: int,
+    bridge: pl.DataFrame,
+    cache: dict,
+    candidate: bool = False,
 ) -> dict:
     """Which estimator season ``season`` publishes under, and its inputs.
 
@@ -484,18 +510,65 @@ def choose_estimator(
     on its own. A short window is NOT down-graded to "pool what we have": a
     two-season pool is a third estimator with its own ``sigma2`` distribution
     and no sweep stands behind such a band, so the season falls all the way
-    back to ``flat``.
+    back to ``flat``. ``candidate`` asks for :data:`CANDIDATE`, which needs the
+    same window and pools either league.
     """
-    if league not in POOLED_LEAGUES:
+    if league not in POOLED_LEAGUES and not candidate:
         return {"estimator": "flat", "pool": {}}
     pool: dict[int, pl.DataFrame] = {}
     for s in range(season - MULTI_YEAR_WINDOW + 1, season):
         got = _cached_season(league, s, bridge, cache)
         if got is not None and got["usable_fraction"] >= USABLE_FRACTION_FLOOR:
             pool[s] = got["stints"]
-    if league not in POOLED_LEAGUES or len(pool) != MULTI_YEAR_WINDOW - 1:
+    if len(pool) != MULTI_YEAR_WINDOW - 1:
         return {"estimator": "flat", "pool": {}}
-    return {"estimator": "pooled", "pool": pool}
+    return {"estimator": CANDIDATE if candidate else "pooled", "pool": pool}
+
+
+def season_box(league: str, season: int, bridge: pl.DataFrame) -> pl.DataFrame:
+    """One season's ``player_box`` rows keyed by ``person_id``."""
+    return rapm_box_prior.person_box(
+        pl.read_parquet(_data_file(league, "player_box", season)),
+        bridge.filter(pl.col("season") == season),
+    )
+
+
+def box_model(league: str, season: int, bridge: pl.DataFrame, cache: dict) -> dict:
+    """The box model for ``season``: earlier seasons' box rates on their one-season RAPM.
+
+    Seasons t-3 .. t-1 that clear gate 1, so 2013 learns from two (2010 has complete
+    lineups for 28% of possessions). Nothing from ``season`` itself is read.
+    """
+    past = {}
+    for s in range(season - rapm_box_prior.SPM_TARGET_SEASONS, season):
+        got = _cached_season(league, s, bridge, cache)
+        if got is None or got["usable_fraction"] < USABLE_FRACTION_FLOOR:
+            continue
+        k = ("spm", league, s)
+        if k not in cache:
+            fit, _ = solve_rapm_league(
+                got["stints"], ridge_lambda=DEFAULT_RIDGE_LAMBDA, compute_se=False
+            )
+            cache[k] = (rapm_box_prior.box_features(season_box(league, s, bridge)), fit)
+        past[s] = cache[k]
+    return rapm_box_prior.fit_spm(past)
+
+
+def box_prior(
+    league: str, spm: dict, box: pl.DataFrame, part: pl.DataFrame, stints: pl.DataFrame
+) -> pl.DataFrame:
+    """``prior_mean`` with its standard errors, from the games of ``part`` only."""
+    games = part.get_column("contest_id").unique()
+    box = box.filter(pl.col("contest_id").is_in(games.implode()))
+    exposure = stint_exposure(stints).select(
+        "player_id",
+        (pl.col("off_poss") + pl.col("def_poss")).cast(pl.Float64).alias("poss"),
+    )
+    k = rapm_box_prior.SHRINK_K[league]
+    prior = rapm_box_prior.spm_prior(spm, rapm_box_prior.box_features(box), exposure, k)
+    return prior.join(
+        rapm_box_prior.prior_error(spm, box, exposure, k), on="player_id", how="left"
+    )
 
 
 def run_season(
@@ -506,6 +579,7 @@ def run_season(
     min_spearman: float,
     cache: "dict | None" = None,
     survey: bool = False,
+    candidate: bool = False,
 ) -> "tuple[bool, dict]":
     """Fit, gate and (unless ``survey``) write one season.
 
@@ -541,7 +615,7 @@ def run_season(
         _fail(season, f"usable fraction {frac:.4f} < {USABLE_FRACTION_FLOOR}")
         return False, rec
 
-    chosen = choose_estimator(league, season, bridge, cache)
+    chosen = choose_estimator(league, season, bridge, cache, candidate)
     estimator, pool = chosen["estimator"], chosen["pool"]
     decay = DECAY[league]
     rec["estimator"] = estimator
@@ -557,7 +631,24 @@ def run_season(
     design = (
         stack_seasons({**pool, season: fit_stints}, season, decay) if pool else stints
     )
-    players_all, info = solve_rapm_league(design, ridge_lambda=DEFAULT_RIDGE_LAMBDA)
+    spm, box = None, None
+    if estimator == CANDIDATE:
+        spm = box_model(league, season, bridge, cache)
+        box = season_box(league, season, bridge)
+        rec["box_model_seasons"] = spm["seasons"]
+
+    def solve(x: pl.DataFrame, part: pl.DataFrame, part_stints: pl.DataFrame):
+        """The estimator's fit of design ``x``; a box prior reads ``part``'s games only."""
+        if spm is None or box is None:
+            return solve_rapm_league(x, ridge_lambda=DEFAULT_RIDGE_LAMBDA)
+        return solve_rapm_league(
+            x,
+            ridge_lambda=DEFAULT_RIDGE_LAMBDA,
+            prior_mean=box_prior(league, spm, box, part, part_stints),
+            prior_variance=True,
+        )
+
+    players_all, info = solve(design, resolved, fit_stints)
     # Assert the pool reached the SOLVER, not just the label. A first cut of this
     # change reported estimator="pooled" for sixteen seasons while every design
     # was the single-season one, and the only symptom was a sigma2 that matched
@@ -658,9 +749,8 @@ def run_season(
             s: aggregate_stints(r.filter(pl.col("contest_id") % 2 == half))
             for s, r in pool_resolved.items()
         }
-        fitted, fit_info = solve_rapm_league(
-            stack_seasons({**extra, season: st}, season, decay),
-            ridge_lambda=DEFAULT_RIDGE_LAMBDA,
+        fitted, fit_info = solve(
+            stack_seasons({**extra, season: st}, season, decay), part, st
         )
         return season_slice(fitted, st), fit_info
 
@@ -772,6 +862,9 @@ def run_season(
         "estimator": estimator,
         "pool_seasons": rec["pool_seasons"],
         "decay": decay if pool else None,
+        "box_model_seasons": rec.get("box_model_seasons"),
+        "prior_se_mean": info.get("prior_se_mean"),
+        "prior_mean_mad": info.get("prior_mean_mad"),
         "n_stints": info["n_stints"],
         "n_players_pooled": players_all.height,
         "usable_fraction": frac,
@@ -879,7 +972,20 @@ def main() -> int:
     ap.add_argument("--league", choices=["mbb", "wbb"], required=True)
     ap.add_argument("--season", type=int, default=None)
     ap.add_argument("--all", action="store_true")
-    ap.add_argument("--out", default=str(_HERE / "out_league"))
+    ap.add_argument(
+        "--estimator",
+        choices=["default", CANDIDATE],
+        default="default",
+        help=(
+            f"{CANDIDATE}: the unpublished box-prior candidate (see the module "
+            "docstring); writes to its own folder and no evaluation card."
+        ),
+    )
+    ap.add_argument(
+        "--out",
+        default=None,
+        help="default: ops/out_league, or ops/out_league_<estimator> for a candidate",
+    )
     ap.add_argument(
         "--survey",
         default=None,
@@ -899,6 +1005,11 @@ def main() -> int:
         help="RAISE the external-gate floor (never lower; default = frozen floor).",
     )
     a = ap.parse_args()
+    candidate = a.estimator == CANDIDATE
+    published = _HERE / "out_league"
+    out_dir = Path(a.out or (f"{published}_{CANDIDATE}" if candidate else published))
+    if candidate and out_dir.resolve() == published.resolve():
+        ap.error(f"--out must not be {published} for a candidate estimator")
     floor = SPEARMAN_FLOOR[a.league]
     if a.min_spearman is not None:
         # A NaN would compare False against every rho and wave everything
@@ -927,11 +1038,12 @@ def main() -> int:
         passed, rec = run_season(
             a.league,
             s,
-            Path(a.out),
+            out_dir,
             bridge,
             floor,
             cache,
             survey=a.survey is not None,
+            candidate=candidate,
         )
         ok.append(passed)
         records.append(rec)
@@ -947,8 +1059,8 @@ def main() -> int:
         )
         print(f"survey -> {a.survey}", flush=True)
         return 0 if all(ok) else 1
-    if a.all and all(ok):
-        print(f"evaluation card -> {write_card(a.league, Path(a.out))}", flush=True)
+    if a.all and all(ok) and not candidate:
+        print(f"evaluation card -> {write_card(a.league, out_dir)}", flush=True)
     return 0 if all(ok) else 1
 
 
