@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from ncaa_wbb_data_build._logging import get_logger
 from ncaa_wbb_data_build.build import SeasonFailedError, build_season
@@ -13,6 +14,10 @@ log = get_logger()
 
 def _build(args: argparse.Namespace) -> int:
     datasets = list(REGISTRY) if args.dataset == "all" else [args.dataset]
+    if args.publish_current or (args.publish and args.dataset == "all"):
+        from ncaa_wbb_data_build.current import publish_current
+
+        return publish_current(datasets, args.season, Path(args.base), args.raw_root)
     refused: list[str] = []
     for dataset in datasets:
         try:
@@ -115,6 +120,11 @@ def main(argv: list[str] | None = None) -> int:
     build_p.add_argument("--raw-root", default=None)
     g = build_p.add_mutually_exclusive_group()
     g.add_argument("--publish", action="store_true")
+    g.add_argument(
+        "--publish-current",
+        action="store_true",
+        help="Require all three formats and verify the batch before committing outputs.",
+    )
     g.add_argument("--dry-run", action="store_true")
     build_p.set_defaults(func=_build)
 

@@ -29,27 +29,29 @@ Files then download one game at a time into `NCAA_WBB_CACHE`, which suits a test
 - **CSV** is gzipped (`.csv.gz`) and only uploaded. A plain CSV of one play-by-play season is close to GitHub's 2 GB
   limit for a release file.
 - **RDS** is only uploaded. It needs an R installation that has the `arrow` package. If the first `Rscript` found lacks
-  it, set `SDV_RSCRIPT` to one that has it. When the conversion fails, the upload goes on with a warning and without a new
-  RDS file, so read the log. An older RDS file can then stay on the release, or be uploaded again from
-  `wbb/_release_build/`, beside newer Parquet and CSV files.
-
-To replace an old RDS file, fix the R setup and publish that season again. That writes the new file to
-`wbb/_release_build/{dataset}/`, but when the Parquet file has not changed the log says `unchanged asset(s) skipped` and
-the old RDS file stays on the release. Upload the new one by hand, then compare the two checksums:
-
-```sh
-gh release upload TAG wbb/_release_build/DATASET/FILE.rds --repo sportsdataverse/sportsdataverse-data --clobber
-gh api repos/sportsdataverse/sportsdataverse-data/releases/tags/TAG \
-  --jq '.assets[] | select(.name == "FILE.rds") | .digest'
-sha256sum wbb/_release_build/DATASET/FILE.rds
-```
+  it, set `SDV_RSCRIPT` to one that has it. The daily publisher requires a fresh RDS, CSV.gz and Parquet for
+  every requested dataset. An empty table or a missing format stops the batch before any public name changes.
+  The historical single-dataset CLI still treats RDS conversion as optional.
 
 ## Publishing
 
-`scripts/run_publish.sh` builds and uploads one season, and `scripts/cron_publish_current.sh` does the same every
-morning in season, then commits `wbb/` and pushes to `main`. It refuses to run on another branch or with uncommitted
-changes. A season with no saved games writes no game tables. `team_ids` comes from a list inside
-sportsdataverse-py and `team_rosters` from the roster pages, so those two can still be written and uploaded.
+`scripts/run_publish.sh` uses `--publish-current` for the whole season or a single `DATASET`. The daily cron runs
+`scripts/cron_publish_current.sh` on a clean main branch and holds the shared lock through verification and push.
+The CLI also uses the batch path for `--dataset all --publish`. Existing public release tags are required.
+
+1. Build in a fresh directory and compare each format's SHA-256 with GitHub. A failed listing stops publication.
+2. Check the shared API quota before uploading and again before renaming. A run can wait up to 70 minutes in
+   total for quota resets and throttling. The next league can wait up to three hours for the shared lock.
+3. Upload changes as `.sdv-next` files. Verify all pending digests and check that the original files have not
+   changed. Keep the old files as `.sdv-previous` while switching names by asset ID. Data files go first,
+   followed by release metadata. Verify the entire batch before removing backups or updating the producer tree.
+
+GitHub renames files individually. A reader can see a brief gap or mixed versions during the switch. On failure
+the publisher attempts to reverse the renames. A process kill or prolonged loss of API access can prevent rollback.
+If a run fails, check the log for `ROLLBACK INCOMPLETE`, wait for quota and confirm the previous publisher has
+exited. Rerun `bash scripts/cron_publish_current.sh YYYY` for the same season end year. Leave temporary assets in
+place. The retry reuses verified uploads, repairs missing or stale files individually and skips matching files.
+Check the final digest verification, producer push and exit code. Do not run a second publisher concurrently.
 
 `scripts/run_historical_publish.sh` rebuilds and publishes every season, newest first:
 

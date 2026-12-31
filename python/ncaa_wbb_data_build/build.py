@@ -43,6 +43,7 @@ def build_season(
     raw_root: str | Path | None = None,
     publish_release: bool = False,
     dry_run: bool = False,
+    stage_only: bool = False,
 ) -> pl.DataFrame:
     """Build one dataset/season from the raw checkout: reshape/derive, write, (opt) publish.
 
@@ -52,6 +53,7 @@ def build_season(
         base: Output root directory for ``io.write_dataset``.
         raw_root: Sibling ``ncaa-wbb-hoops-raw`` checkout root (arg > env).
         publish_release: If True, upload the written files via ``publish.publish_dataset``.
+        stage_only: Require all release formats offline. R conversion errors propagate.
         dry_run: If True, run the publish step in dry-run mode (no ``gh`` calls).
 
     Returns:
@@ -99,8 +101,15 @@ def build_season(
             log.warning("%s %s: 0 rows built; nothing written", dataset, season)
         return out
 
-    io.write_dataset(out, spec, season, base=base, release=publish_release or dry_run)
-    if publish_release or dry_run:
+    paths = io.write_dataset(
+        out, spec, season, base=base, release=stage_only or publish_release or dry_run
+    )
+    if stage_only:
+        from . import rds
+
+        parquet, csv = paths
+        rds.to_rds(parquet, csv.parent / f"{parquet.stem}.rds")
+    elif publish_release or dry_run:
         from ncaa_wbb_data_build import (
             publish,
         )  # lazy: avoid a hard `gh` dependency for plain imports
