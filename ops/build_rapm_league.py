@@ -230,6 +230,17 @@ FIRST_FULL_WINDOW = 2013
 #: season publishes :data:`BOX_PRIOR`.
 PREVIOUS_METHOD_SEASONS: "dict[str, set[int]]" = {"mbb": set(), "wbb": set()}
 
+#: Games stats.ncaa.org lists a second time under another contest id, by the id left
+#: out. Every fit would count them twice. The id kept is the one with the final score
+#: and complete lineups: 6670672 (Iowa, Virginia Tech), 6678090 (South Alabama,
+#: Fresno St.) and 6678092 (South Dakota St., South Alabama), all November 2026.
+#: Checked 2010 to 2027 on 2026-12-31; two games between the same teams on one day
+#: can be real (2021), so :func:`same_day_games` reports a new pair and drops nothing.
+REPEATED_CONTESTS: "dict[str, set[int]]" = {
+    "mbb": {6638547, 6661061, 6634732},
+    "wbb": set(),
+}
+
 #: Leagues whose method WITHOUT the prior pools (2026-09-02); the others are ``flat``.
 #:
 #: **WBB is deliberately absent.** Its pooled fit FAILS gate 5(b) -- the frozen
@@ -445,6 +456,26 @@ def person_to_player(bridge: pl.DataFrame, season: int) -> pl.DataFrame:
     )
 
 
+def drop_repeated_contests(league: str, df: pl.DataFrame) -> pl.DataFrame:
+    """``df`` without the games of :data:`REPEATED_CONTESTS`."""
+    ids = list(REPEATED_CONTESTS[league])
+    return df.filter(~pl.col("contest_id").cast(pl.Int64).is_in(ids))
+
+
+def same_day_games(possessions: pl.DataFrame) -> "list[list[str]]":
+    """Contest ids that share a date and both teams: a repeat, or a real doubleheader."""
+    pairs = (
+        possessions.group_by(
+            "game_date",
+            pl.min_horizontal("home", "away").alias("a"),
+            pl.max_horizontal("home", "away").alias("b"),
+        )
+        .agg(pl.col("contest_id").cast(pl.Utf8).unique().sort())
+        .filter(pl.col("contest_id").list.len() > 1)
+    )
+    return sorted(pairs.get_column("contest_id").to_list())
+
+
 def resolve_season(league: str, season: int, bridge: pl.DataFrame) -> "dict | None":
     """Resolved possessions + stints + usable fraction for one season, or None.
 
@@ -458,7 +489,9 @@ def resolve_season(league: str, season: int, bridge: pl.DataFrame) -> "dict | No
     ros_f = _data_file(league, "team_rosters", season)
     if not poss_f.is_file() or not ros_f.is_file():
         return None
-    possessions = pl.read_parquet(poss_f)
+    possessions = drop_repeated_contests(league, pl.read_parquet(poss_f))
+    if pairs := same_day_games(possessions):
+        print(f"[{season}] same teams twice on one day, check for a repeat: {pairs}")
     rosters = pl.read_parquet(ros_f)
     nc_f = _data_file(league, "name_changes")
     name_changes = None
@@ -551,7 +584,9 @@ def choose_estimator(
 def season_box(league: str, season: int, bridge: pl.DataFrame) -> pl.DataFrame:
     """One season's ``player_box`` rows keyed by ``person_id``."""
     return rapm_box_prior.person_box(
-        pl.read_parquet(_data_file(league, "player_box", season)),
+        drop_repeated_contests(
+            league, pl.read_parquet(_data_file(league, "player_box", season))
+        ),
         bridge.filter(pl.col("season") == season),
     )
 

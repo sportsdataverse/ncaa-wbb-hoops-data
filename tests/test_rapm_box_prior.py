@@ -319,3 +319,27 @@ def test_a_season_without_a_prior_is_held_not_crashed(
     assert not ok and "GATE FAIL" in said
     assert ("of the games" if half else "no player has 3 games") in said
     assert not list(out.iterdir())
+
+
+def test_a_game_listed_twice_is_counted_once():
+    """Rows of the published men's 2027 games; the first of each pair is the repeat."""
+    day, nov10 = "11/28/2026", "11/10/2026"
+    games = pl.DataFrame(
+        {
+            "contest_id": ["6638547", "6670672", "6634732", "6678092", "6661061"],
+            "game_date": [nov10, nov10, day, day, "11/27/2026"],
+            "home": ["Iowa", "Iowa"] + ["South Dakota St."] * 2 + ["South Alabama"],
+            "away": ["Virginia Tech"] * 2 + ["South Alabama"] * 2 + ["Fresno St."],
+        }
+    )
+    assert build.same_day_games(games) == [
+        ["6634732", "6678092"],
+        ["6638547", "6670672"],
+    ]
+    kept = build.drop_repeated_contests("mbb", games)
+    assert kept["contest_id"].to_list() == ["6670672", "6678092"]
+    assert build.same_day_games(kept) == []
+    # the prepared frames hold the ids as integers
+    ints = games.with_columns(pl.col("contest_id").cast(pl.Int64))
+    assert build.drop_repeated_contests("mbb", ints).height == 2
+    assert build.drop_repeated_contests("wbb", games).equals(games)

@@ -206,6 +206,10 @@ toward a rating predicted from box scores; 2011 and 2012 are fitted alone. Publi
 `mbb_ncaa_rapm_input` (identity) + `mbb_ncaa_rapm_league` (stints + solver;
 league-blind -- WBB passes its own frames).
 
+Games stats.ncaa.org lists twice under two contest ids are left out once, by
+`REPEATED_CONTESTS`. The build prints any other pair of the same teams on one day:
+check whether it is a repeat or a real doubleheader before adding it.
+
 ```sh
 # stages 1-2: build + gates + completion manifest (per season or --all)
 uv run python ops/build_rapm_league.py --league wbb --season 2024
