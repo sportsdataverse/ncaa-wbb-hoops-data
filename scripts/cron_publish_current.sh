@@ -4,7 +4,7 @@
 # ncaa_wbb_* tags sat at the last operator publish. This stays fully OFFLINE (reads the
 # sibling raw checkout, never stats.ncaa.org): run_publish.sh builds every dataset and
 # uploads it, stage 99 rebuilds the coverage index, then the wbb/ tree is committed.
-# A season with no captured games writes nothing (build.py), so it no-ops pre-season.
+# An empty dataset stops the daily batch before upload.
 #
 #   bash scripts/cron_publish_current.sh [YYYY]     # END year, default from the date
 #   watch: tail -f logs/cron_publish_current_$(date -u +%Y%m%d).log

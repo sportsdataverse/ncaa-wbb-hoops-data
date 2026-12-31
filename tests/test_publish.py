@@ -585,3 +585,55 @@ def test_create_that_landed_despite_failing_is_not_fatal(tmp_path: Path):
         make_rds=False,
     )
     assert len(_data_uploads(calls)) == 3
+
+
+def test_partial_conversion_never_replaces_cached_or_public_rds(tmp_path, monkeypatch):
+    import os
+
+    from ncaa_wbb_data_build import rds
+
+    files = _staged(tmp_path)
+    cached = files["rds"]
+    before = cached.read_bytes()
+    os.utime(cached, (1, 1))
+    remote = {f.name: _sha(f) for f in files.values()}
+    remote[cached.name] = "sha256:valid-remote-rds"
+    attempts = []
+
+    def fail(parquet, dest):
+        attempts.append(dest)
+        dest.write_bytes(b"truncated")
+        raise RuntimeError("conversion failed")
+
+    monkeypatch.setattr(rds, "to_rds", fail)
+    calls = []
+    for _ in range(2):
+        result = publish_dataset(
+            _SPEC, 2026, base=tmp_path, runner=calls.append, digests=lambda *_: remote
+        )
+        assert str(cached) not in result["files"]
+        assert cached.read_bytes() == before
+    assert not calls and len(attempts) == 2
+
+
+def test_exhausted_upload_checks_for_deleted_asset(tmp_path, caplog):
+    import pytest
+
+    from ncaa_wbb_data_build.publish import GhUnavailable
+
+    files = _staged(tmp_path)
+    listings = iter([{files["csv"].name: "sha256:old"}, {}])
+
+    def blocked(argv):
+        raise GhUnavailable("rate limit exhausted")
+
+    with pytest.raises(GhUnavailable, match="rate limit exhausted"):
+        publish_dataset(
+            _SPEC,
+            2026,
+            base=tmp_path,
+            runner=blocked,
+            digests=lambda *_: next(listings),
+            make_rds=False,
+        )
+    assert f"ASSET MISSING: {_SPEC.tag}:{files['csv'].name}" in caplog.text

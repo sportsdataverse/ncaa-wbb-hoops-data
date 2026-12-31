@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
 from sportsdataverse.release import write_release_sidecars
 
@@ -109,15 +109,31 @@ def replace_batch(files: dict[str, list[Path]], api: Releases) -> None:
             expected[key] = _sha256(path)
             if not _matches(remote.get(path.name), expected[key]):
                 changes[key] = path
-        # A backup can survive an interruption between data and timestamps.
-        if any((tag, p.name) in changes or p.name + _OLD in remote for p in paths):
-            for path in write_release_sidecars(paths[0].parent, PKG_FUNCTION.get(tag)):
+        # An interrupted first publication may leave only a metadata backup.
+        # A healthy no-op must not advance the public timestamps.
+        sidecars = write_release_sidecars(paths[0].parent, PKG_FUNCTION.get(tag))
+        if any(
+            (tag, p.name) in changes or p.name + _OLD in remote for p in paths
+        ) or any(
+            remote.get(p.name, {}).get("state") != "uploaded"
+            or not remote[p.name].get("digest")
+            or p.name + _OLD in remote
+            or p.name + _NEXT in remote
+            for p in sidecars
+        ):
+            for path in sidecars:
                 key = tag, path.name
                 expected[key] = _sha256(path)
                 if not _matches(remote.get(path.name), expected[key]):
                     changes[key] = path
 
-    if not changes:
+    # A retry can generate identical bytes in the same second. Still verify
+    # and clean reserved names, even when there is no file to promote.
+    if not changes and not any(
+        name + suffix in original[tag]
+        for tag, name in expected
+        for suffix in (_OLD, _NEXT)
+    ):
         log.info("All %d assets match GitHub", len(expected))
         return
 
@@ -161,9 +177,10 @@ def _prepare(api: Releases, original: dict, changes: dict, expected: dict) -> di
 def _promote(api: Releases, prepared: dict, changes: dict, expected: dict) -> None:
     undo: list[tuple[int, str]] = []
     backups = [
-        prepared[tag][name + _OLD]["id"]
+        prepared[tag][name + suffix]["id"]
         for tag, name in expected
-        if (tag, name) not in changes and name + _OLD in prepared[tag]
+        for suffix in (_OLD, _NEXT)
+        if (tag, name) not in changes and name + suffix in prepared[tag]
     ]
     try:
         # All data first, then loader metadata and timestamps. No slow uploads in this window.
@@ -224,6 +241,41 @@ def _promote(api: Releases, prepared: dict, changes: dict, expected: dict) -> No
             log.warning("Verified release retained backup asset %d", asset)
 
 
+def _install(outputs: list[Path], stage: Path, base: Path) -> None:
+    """Undo partial local installs. Preserve backups outside staging if rollback fails."""
+    backup = Path(mkdtemp(dir=base, prefix=".publish-rollback-"))
+    installed: list[tuple[Path, Path | None]] = []
+    keep = False
+    try:
+        for src in outputs:
+            rel = src.relative_to(stage)
+            dest = base / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            saved = None
+            if dest.exists():
+                saved = backup / rel
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(dest, saved)
+            src.replace(dest)
+            installed.append((dest, saved))
+    except BaseException:
+        for dest, saved in reversed(installed):
+            try:
+                if saved is None:
+                    dest.unlink(missing_ok=True)
+                else:
+                    saved.replace(dest)
+            except OSError:
+                keep = True
+                log.exception(
+                    "LOCAL ROLLBACK INCOMPLETE for %s; inspect %s", dest, backup
+                )
+        raise
+    finally:
+        if not keep:
+            shutil.rmtree(backup, ignore_errors=True)
+
+
 def publish_current(
     datasets: list[str], season: int, base: Path, raw_root: str | None
 ) -> int:
@@ -257,8 +309,5 @@ def publish_current(
             outputs.extend([*paths, staged_manifest])
 
         replace_batch(files, Releases())
-        for src in outputs:
-            dest = base / src.relative_to(stage)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            src.replace(dest)
+        _install(outputs, stage, base)
     return 0

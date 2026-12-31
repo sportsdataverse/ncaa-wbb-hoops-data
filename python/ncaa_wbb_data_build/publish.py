@@ -16,6 +16,7 @@ import subprocess
 import time
 from functools import partial
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable
 
 from sportsdataverse.release import upload_release_sidecars
@@ -320,6 +321,7 @@ def publish_dataset(
         digests = lambda t, r: {} if exists_check(t, r) else None  # noqa: E731
     base = Path(base)
 
+    rds_failed = False
     if make_rds:
         parquet = (
             base / _LEAGUE / spec.dataset / "parquet" / f"{spec.stem}_{season}.parquet"
@@ -339,8 +341,16 @@ def publish_dataset(
             from ncaa_wbb_data_build import rds
 
             try:
-                rds.to_rds(parquet, rds_path)
+                # A failed writer must not leave a newer, truncated cache hit.
+                rds_path.parent.mkdir(parents=True, exist_ok=True)
+                with TemporaryDirectory(dir=rds_path.parent) as tmp:
+                    staged = Path(tmp) / rds_path.name
+                    rds.to_rds(parquet, staged)
+                    if not staged.stat().st_size:
+                        raise ValueError("empty RDS output")
+                    staged.replace(rds_path)
             except Exception as e:  # noqa: BLE001 -- R may be absent in CI
+                rds_failed = True
                 log.warning(
                     "%s %s: rds conversion failed, skipping rds asset: %s",
                     spec.dataset,
@@ -349,6 +359,8 @@ def publish_dataset(
                 )
 
     files = _dataset_files(spec, season, base)
+    if rds_failed:
+        files = [f for f in files if f.suffix != ".rds"]
     if not files:
         log.warning("%s %s: no files to publish under %s", spec.dataset, season, base)
 
@@ -393,7 +405,7 @@ def publish_dataset(
         log.info("uploading %s (%s) -> %s:%s", f.name, size, repo, spec.tag)
         try:
             upload(["release", "upload", spec.tag, str(f), "--repo", repo, "--clobber"])
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, GhUnavailable):
             _report_missing(spec.tag, repo, f.name, listing)
             raise
         count += 1

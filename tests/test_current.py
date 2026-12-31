@@ -3,6 +3,7 @@
 import json
 import subprocess
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 
@@ -280,3 +281,49 @@ def test_failed_rds_conversion_cannot_publish_partial_file(tmp_path, monkeypatch
     with pytest.raises(RuntimeError, match="R failed while writing"):
         current.publish_current(["team_ids"], 2027, tmp_path, str(tmp_path))
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_local_install_reverses_completed_moves(tmp_path, monkeypatch, existing):
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    paths = [stage / "season.parquet", stage / "manifest.csv"]
+    for path in paths:
+        path.write_bytes(b"new")
+    if existing:
+        (tmp_path / paths[0].name).write_bytes(b"prior parquet")
+    (tmp_path / paths[1].name).write_bytes(b"prior manifest")
+    move = Path.replace
+
+    def fail_second(self, target):
+        if self == paths[1]:
+            raise PermissionError("locked manifest")
+        return move(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_second)
+    with pytest.raises(PermissionError, match="locked manifest"):
+        current._install(paths, stage, tmp_path)
+    assert (tmp_path / paths[1].name).read_bytes() == b"prior manifest"
+    if existing:
+        assert (tmp_path / paths[0].name).read_bytes() == b"prior parquet"
+    else:
+        assert not (tmp_path / paths[0].name).exists()
+    assert not list(tmp_path.glob(".publish-rollback-*"))
+
+
+@pytest.mark.parametrize("suffix", [None, ".sdv-next", ".sdv-previous"])
+def test_metadata_only_recovery_preserves_matching_data(batch, suffix):
+    files, store = batch
+    current.replace_batch(files, store)
+    tag = next(iter(files))
+    name = "timestamp.json"
+    asset = store.tags[tag][name]["id"]
+    if suffix:
+        store.rename(asset, name + suffix)
+    else:
+        store.delete(asset)
+    store.writes.clear()
+    current.replace_batch(files, store)
+    assert store.tags[tag][name]["state"] == "uploaded"
+    assert not any(".sdv-" in n for n in store.tags[tag])
+    assert all(n.startswith("timestamp.") for n in store.writes)
