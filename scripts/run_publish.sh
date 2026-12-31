@@ -48,12 +48,11 @@ LOGFILE="logs/run_publish_${TIMESTAMP}.log"
 # has it; R 4.6.0 does not, as of this writing). Point SDV_RSCRIPT at an
 # arrow-capable Rscript.exe if the default resolution order (SDV_RSCRIPT ->
 # RSCRIPT -> Rscript on PATH -> C:/Program Files/R/R-*/bin/Rscript.exe scan)
-# picks the wrong install. RDS failure only warns -- it never blocks the
-# parquet+csv upload.
+# picks the wrong install. The daily batch requires all three formats.
 [ -n "${SDV_RSCRIPT:-}" ] && export SDV_RSCRIPT
 
 uv run python -m ncaa_wbb_data_build build \
   --dataset "${DATASET:-all}" \
   --season "${SEASON:?set SEASON}" \
-  --publish \
+  --publish-current \
   2>&1 | tee "$LOGFILE"

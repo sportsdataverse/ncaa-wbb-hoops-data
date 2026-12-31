@@ -1,9 +1,8 @@
 """Release publishing -- per-file ``gh release upload --clobber`` (create-if-missing).
 
-Port of the R ``sportsdataverse_save`` upload. Multi-asset globs silently drop
-large files, so upload one file at a time -- and uploads never delete-then-
-upload, they overwrite in place via ``--clobber``. ``runner``/``exists_check``
-are injectable for hermetic tests.
+Single-dataset historical compatibility path. The daily batch uses current.py.
+The CLI deletes before replacing with --clobber. Never attempt it on an
+unknown release state.
 
 Assets are parquet (in-repo, always present) + csv + rds (release staging,
 gitignored, written by ``io.write_dataset(release=True)`` / ``rds.to_rds``).
@@ -17,12 +16,14 @@ import subprocess
 import time
 from functools import partial
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable
 
 from sportsdataverse.release import upload_release_sidecars
 
 from ncaa_wbb_data_build._logging import get_logger, human_size
 from ncaa_wbb_data_build.config import PKG_FUNCTION, DatasetSpec
+from ncaa_wbb_data_build.github import GhUnavailable, Quota
 from ncaa_wbb_data_build.io import CSV_SUFFIX  # single source of the csv extension
 
 _LEAGUE = "wbb"
@@ -65,18 +66,16 @@ def _is_transient(stderr: str) -> bool:
 
 
 def _gh(args: list[str], *, timeout: int = _GH_TIMEOUT) -> None:
-    """Run ``gh``; retry a transient failure up to 3 times with backoff, never a 4xx."""
+    """Run ``gh``; retry a transient failure up to 3 times with backoff, retry throttling separately."""
+    quota = Quota()
     for attempt in range(1, _GH_RETRY_ATTEMPTS + 1):
-        proc = subprocess.run(
-            ["gh", *args], capture_output=True, text=True, timeout=timeout
-        )
-        if proc.returncode == 0:
+        try:
+            quota.run(args, timeout=timeout)
             return
-        err = proc.stderr or ""
-        if attempt == _GH_RETRY_ATTEMPTS or not _is_transient(err):
-            raise subprocess.CalledProcessError(
-                proc.returncode, ["gh", *args], proc.stdout, err
-            )
+        except subprocess.CalledProcessError as exc:
+            err = exc.stderr or ""
+            if attempt == _GH_RETRY_ATTEMPTS or not _is_transient(err):
+                raise
         log.warning(
             "gh %s: transient failure (attempt %d/%d), retrying: %s",
             " ".join(args[:2]),
@@ -108,15 +107,6 @@ def _report_missing(tag: str, repo: str, name: str, listing) -> None:
         )
 
 
-class GhUnavailable(RuntimeError):
-    """``gh`` could not answer -- callers must NOT infer release state from it.
-
-    The whole point of this type is that "I don't know" is not "it's empty".
-    Collapsing the two is what makes a resume gate silently re-upload a full
-    history.
-    """
-
-
 # `gh api` prints "gh: Not Found (HTTP 404)" to stderr when the tag does not
 # exist. It is the ONLY confirmation of absence: a nonzero exit alone is not,
 # because gh also exits nonzero for auth failures, rate limits, and bad repos.
@@ -140,19 +130,18 @@ def _gh_release_digests(tag: str, repo: str) -> dict[str, str] | None:
     code-only check read it as "tag missing" and killed ``team_ids 2022`` on a
     redundant ``release create``.
     """
+    quota = Quota()
     last: str = "unknown"
     for attempt in (1, 2):
         try:
-            proc = subprocess.run(
+            output = quota.run(
                 [
-                    "gh",
                     "api",
                     f"repos/{repo}/releases/tags/{tag}",
+                    "--include",
                     "--jq",
                     r'.assets[] | "\(.name)\t\(.digest)"',
                 ],
-                capture_output=True,
-                text=True,
                 timeout=_GH_TIMEOUT,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -161,15 +150,14 @@ def _gh_release_digests(tag: str, repo: str) -> dict[str, str] | None:
             last = f"{type(exc).__name__}: {exc}"
             log.warning("gh api release %s: %s (attempt %d/2)", tag, last, attempt)
             continue
-        if proc.returncode == 0:
-            return dict(
-                ln.split("\t", 1) for ln in proc.stdout.splitlines() if "\t" in ln
-            )
-        err = (proc.stderr or "").strip()
-        if _NOT_FOUND in err.lower():
-            return None  # confirmed absent
-        last = f"exit {proc.returncode}: {err[:200]}"
-        log.warning("gh api release %s: %s (attempt %d/2)", tag, last, attempt)
+        except subprocess.CalledProcessError as exc:
+            err = (exc.stderr or "").strip()
+            if _NOT_FOUND in err.lower():
+                return None
+            last = f"exit {exc.returncode}: {err[:200]}"
+            log.warning("gh api release %s: %s (attempt %d/2)", tag, last, attempt)
+            continue
+        return dict(ln.split("\t", 1) for ln in output.splitlines() if "\t" in ln)
     raise GhUnavailable(f"cannot resolve release {tag} on {repo} -- {last}")
 
 
@@ -308,11 +296,8 @@ def publish_dataset(
             it never blocks the parquet+csv upload.
         digests: Injectable ``(tag, repo) -> {name: "sha256:..."} | None``
             release listing (``None`` = no release). Default: ONE ``gh api``
-            call per publish, and only changed files upload -- the csv.gz (gzip
-            mtime) and rds (write time) re-stamp every build but derive from the
-            parquet, so all formats are skipped when the parquet matches and
-            every file is already on the release. The parquet uploads LAST, so a
-            matching parquet always means the previous upload finished.
+            call per publish. Match each digest independently so a partial
+            upload cannot hide behind a matching parquet.
 
     Returns:
         dict: ``{"tag": ..., "files": [...], "uploaded": <count>}``.
@@ -336,6 +321,7 @@ def publish_dataset(
         digests = lambda t, r: {} if exists_check(t, r) else None  # noqa: E731
     base = Path(base)
 
+    rds_failed = False
     if make_rds:
         parquet = (
             base / _LEAGUE / spec.dataset / "parquet" / f"{spec.stem}_{season}.parquet"
@@ -355,8 +341,16 @@ def publish_dataset(
             from ncaa_wbb_data_build import rds
 
             try:
-                rds.to_rds(parquet, rds_path)
+                # A failed writer must not leave a newer, truncated cache hit.
+                rds_path.parent.mkdir(parents=True, exist_ok=True)
+                with TemporaryDirectory(dir=rds_path.parent) as tmp:
+                    staged = Path(tmp) / rds_path.name
+                    rds.to_rds(parquet, staged)
+                    if not staged.stat().st_size:
+                        raise ValueError("empty RDS output")
+                    staged.replace(rds_path)
             except Exception as e:  # noqa: BLE001 -- R may be absent in CI
+                rds_failed = True
                 log.warning(
                     "%s %s: rds conversion failed, skipping rds asset: %s",
                     spec.dataset,
@@ -365,18 +359,15 @@ def publish_dataset(
                 )
 
     files = _dataset_files(spec, season, base)
+    if rds_failed:
+        files = [f for f in files if f.suffix != ".rds"]
     if not files:
         log.warning("%s %s: no files to publish under %s", spec.dataset, season, base)
 
     files.sort(key=lambda f: f.suffix == ".parquet")  # parquet LAST
     remote: dict[str, str] = {}
     if not dry_run:
-        try:
-            got = (digests or _gh_release_digests)(spec.tag, repo)
-        except GhUnavailable as exc:
-            # same safe default as _gh_release_exists: assume it exists, upload all
-            log.warning("%s -- assuming the release exists, uploading every file", exc)
-            got = {}
+        got = (digests or _gh_release_digests)(spec.tag, repo)
         remote = got if got is not None else {}
     listing = digests or _gh_release_digests
     if not dry_run and got is None:
@@ -403,17 +394,7 @@ def publish_dataset(
                 "release %s create failed but the tag exists; continuing", spec.tag
             )
 
-    pq = next((f for f in files if f.suffix == ".parquet"), None)
-    if (
-        pq is not None
-        and remote.get(pq.name) == _sha256(pq)
-        and all(f.name in remote for f in files)
-    ):
-        log.info("%s: %d unchanged asset(s) skipped", spec.tag, len(files))
-        todo: list[Path] = []
-    else:
-        todo = [f for f in files if f is pq or remote.get(f.name) != _sha256(f)]
-
+    todo = [f for f in files if remote.get(f.name) != _sha256(f)]
     count = 0
     for f in todo:  # a failed upload raises before the parquet goes
         if dry_run:
@@ -424,7 +405,7 @@ def publish_dataset(
         log.info("uploading %s (%s) -> %s:%s", f.name, size, repo, spec.tag)
         try:
             upload(["release", "upload", spec.tag, str(f), "--repo", repo, "--clobber"])
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, GhUnavailable):
             _report_missing(spec.tag, repo, f.name, listing)
             raise
         count += 1

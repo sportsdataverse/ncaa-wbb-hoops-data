@@ -312,10 +312,7 @@ def test_uploads_use_the_long_timeout(tmp_path: Path, monkeypatch):
         ):
             seen.append(kw.get("timeout"))
 
-        class _R:
-            returncode = 0
-
-        return _R()
+        return _Proc(0)
 
     monkeypatch.setattr(P.subprocess, "run", _fake_run)
     P.publish_dataset(
@@ -358,11 +355,9 @@ def _staged(tmp_path: Path) -> dict[str, Path]:
     }
 
 
-def test_unchanged_parquet_skips_every_format_and_the_stamp(tmp_path: Path):
+def test_unchanged_files_skip_every_format_and_the_stamp(tmp_path: Path):
     files = _staged(tmp_path)
     remote = {f.name: _sha(f) for f in files.values()}
-    # rds + csv.gz re-stamp every build (write time, gzip mtime)
-    remote[files["rds"].name] = remote[files["csv"].name] = "sha256:stale"
     calls: list[list[str]] = []
     result = publish_dataset(
         _SPEC,
@@ -407,8 +402,7 @@ def test_missing_sibling_forces_upload_even_when_parquet_matches(tmp_path: Path)
         make_rds=False,
     )
     up = _data_uploads(calls)
-    assert set(up) == {f.name for f in files.values()}
-    assert up[-1] == files["parquet"].name
+    assert up == [files["csv"].name, files["rds"].name]
 
 
 def test_failed_sibling_holds_the_parquet_back(tmp_path: Path):
@@ -451,7 +445,7 @@ def test_no_release_creates_it_then_uploads(tmp_path: Path):
     assert len(_data_uploads(calls)) == 3
 
 
-def test_unanswerable_listing_uploads_everything_without_create(tmp_path: Path):
+def test_unanswerable_listing_stops_before_any_writes(tmp_path: Path):
     from ncaa_wbb_data_build import publish as P
 
     _staged(tmp_path)
@@ -460,11 +454,13 @@ def test_unanswerable_listing_uploads_everything_without_create(tmp_path: Path):
     def _boom(t, r):
         raise P.GhUnavailable("x")
 
-    publish_dataset(
-        _SPEC, 2026, base=tmp_path, runner=calls.append, digests=_boom, make_rds=False
-    )
-    assert not any(c[:2] == ["release", "create"] for c in calls)
-    assert len(_data_uploads(calls)) == 3
+    import pytest
+
+    with pytest.raises(P.GhUnavailable):
+        publish_dataset(
+            _SPEC, 2026, base=tmp_path, runner=calls.append, digests=_boom, make_rds=False
+        )
+    assert calls == []
 
 
 def test_release_digests_uses_rest_not_graphql(monkeypatch):
@@ -589,3 +585,55 @@ def test_create_that_landed_despite_failing_is_not_fatal(tmp_path: Path):
         make_rds=False,
     )
     assert len(_data_uploads(calls)) == 3
+
+
+def test_partial_conversion_never_replaces_cached_or_public_rds(tmp_path, monkeypatch):
+    import os
+
+    from ncaa_wbb_data_build import rds
+
+    files = _staged(tmp_path)
+    cached = files["rds"]
+    before = cached.read_bytes()
+    os.utime(cached, (1, 1))
+    remote = {f.name: _sha(f) for f in files.values()}
+    remote[cached.name] = "sha256:valid-remote-rds"
+    attempts = []
+
+    def fail(parquet, dest):
+        attempts.append(dest)
+        dest.write_bytes(b"truncated")
+        raise RuntimeError("conversion failed")
+
+    monkeypatch.setattr(rds, "to_rds", fail)
+    calls = []
+    for _ in range(2):
+        result = publish_dataset(
+            _SPEC, 2026, base=tmp_path, runner=calls.append, digests=lambda *_: remote
+        )
+        assert str(cached) not in result["files"]
+        assert cached.read_bytes() == before
+    assert not calls and len(attempts) == 2
+
+
+def test_exhausted_upload_checks_for_deleted_asset(tmp_path, caplog):
+    import pytest
+
+    from ncaa_wbb_data_build.publish import GhUnavailable
+
+    files = _staged(tmp_path)
+    listings = iter([{files["csv"].name: "sha256:old"}, {}])
+
+    def blocked(argv):
+        raise GhUnavailable("rate limit exhausted")
+
+    with pytest.raises(GhUnavailable, match="rate limit exhausted"):
+        publish_dataset(
+            _SPEC,
+            2026,
+            base=tmp_path,
+            runner=blocked,
+            digests=lambda *_: next(listings),
+            make_rds=False,
+        )
+    assert f"ASSET MISSING: {_SPEC.tag}:{files['csv'].name}" in caplog.text
