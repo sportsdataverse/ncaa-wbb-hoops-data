@@ -16,8 +16,9 @@ and carry no season-t information. What is split is the season-t input the
 coefficients are applied to: `box_features` and the exposure are restricted to
 that half's games, so a half's prior cannot see the other half's box scores.
 
-Observed (2026-09-02) -- and the reason the producer's default is ``pooled`` and
-not ``pooled_spm``::
+Observed (2026-09-02) -- and the reason the prior waited until its own error was in
+the SE. The default since is ``pooled_spm`` WITH that error (``prior_variance=True``);
+this script measures the fit without it::
 
     mbb 2024   flat 0.9465 0.9561 0.9517   pooled 0.9604 0.9724 0.9660
                spm  0.7979 0.9136 0.8259   both   0.8419 0.9375 0.8650
@@ -30,8 +31,8 @@ published SE describes ``beta - b0`` only. ``b0`` is itself estimated from this
 season's box scores, so a refit on other games moves it too and the split-half
 spread is wider than the SE admits (z-sd 1.39-1.53 against a nominal 1.0).
 Publishing it would ship intervals ~35% too narrow. Propagating ``Var(b0)`` into
-the posterior covariance is the fix; until then the lever's point estimates are
-better and its uncertainty is not publishable.
+the posterior covariance is the fix, and it is what ``build_rapm_league.py`` does
+(``solve_rapm_league(prior_variance=True)``).
 
 Usage::
 

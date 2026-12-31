@@ -1,8 +1,8 @@
-"""The box prior of ``ops/rapm_box_prior.py`` and the guards around the candidate estimator.
+"""The box prior of ``ops/rapm_box_prior.py`` and the guards around the estimator it feeds.
 
 Rates, priors and their jackknife errors are checked on one team's real season against a
 plain recomputation. The build itself is gated by its own split-half checks; what is
-tested here is that a candidate can never be chosen, written over or published by accident.
+tested here is that a season can only be published under the estimator named for it.
 """
 
 from __future__ import annotations
@@ -189,45 +189,74 @@ def _cached(usable: float) -> dict:
     return {"stints": pl.DataFrame(), "usable_fraction": usable, "n_games": 1}
 
 
+def _window(league: str) -> dict:
+    return {("season", league, s): _cached(0.9) for s in (2011, 2012)}
+
+
 @pytest.mark.parametrize("league", ["mbb", "wbb"])
-def test_the_candidate_is_built_only_when_asked_for(league):
-    cache = {("season", league, s): _cached(0.9) for s in (2011, 2012)}
-    bridge = pl.DataFrame()
-    default = "pooled" if league in build.POOLED_LEAGUES else "flat"
-    assert build.choose_estimator(league, 2013, bridge, cache)["estimator"] == default
-    asked = build.choose_estimator(league, 2013, bridge, cache, candidate=True)
-    assert asked["estimator"] == build.CANDIDATE and sorted(asked["pool"]) == [
-        2011,
-        2012,
-    ]
-    cache["season", league, 2011] = _cached(
-        0.28
-    )  # a short window is what it publishes today
-    assert (
-        build.choose_estimator(league, 2013, bridge, cache, candidate=True)["estimator"]
-        == "flat"
+def test_a_full_window_is_built_with_the_box_prior(league):
+    cache, bridge = _window(league), pl.DataFrame()
+    got = build.choose_estimator(league, 2013, bridge, cache)
+    assert got["estimator"] == build.BOX_PRIOR == "pooled_spm"
+    assert sorted(got["pool"]) == [2011, 2012]
+    before = build.choose_estimator(league, 2013, bridge, cache, prior=False)
+    assert before["estimator"] == (
+        "pooled" if league in build.POOLED_LEAGUES else "flat"
     )
+    cache["season", league, 2011] = _cached(0.28)
+    short = build.choose_estimator(league, 2013, bridge, cache)
+    assert short == {"estimator": "flat", "pool": {}}
 
 
-def test_the_publisher_refuses_a_candidate():
+@pytest.mark.parametrize("league", ["mbb", "wbb"])
+def test_a_listed_season_keeps_the_previous_method(league, monkeypatch):
+    previous = "pooled" if league in build.POOLED_LEAGUES else "flat"
+    monkeypatch.setitem(build.PREVIOUS_METHOD_SEASONS, league, {2013})
+    got = build.choose_estimator(league, 2013, pl.DataFrame(), _window(league))
+    assert got["estimator"] == build.published_estimator(league, 2013) == previous
+    assert build.published_estimator(league, 2014) == build.BOX_PRIOR
+
+
+@pytest.mark.parametrize("league", ["mbb", "wbb"])
+def test_the_published_estimator_of_every_season(league):
+    names = {s: build.published_estimator(league, s) for s in [*build.SEASONS, 2027]}
+    kept = build.PREVIOUS_METHOD_SEASONS[league]
+    assert [s for s, n in names.items() if n != build.BOX_PRIOR] == sorted(
+        {2011, 2012} | kept
+    )
+    assert set(names.values()) <= set(build.ESTIMATORS)
+    assert all((league, n) in build.SIGMA2_BAND for n in names.values())
+
+
+@pytest.mark.parametrize(
+    ("season", "right", "wrong"),
+    [
+        (2012, "flat", ("pooled", "pooled_spm", None)),
+        # "flat" here is a season whose window or box score file was missing.
+        (2024, "pooled_spm", ("flat", "pooled", "other", None)),
+    ],
+)
+def test_the_publisher_takes_only_the_estimator_of_that_season(season, right, wrong):
     ok = {
         "gates_passed": True,
         "estimand": "league",
-        "estimator": "pooled",
+        "estimator": right,
         "external_gate": "passed",
         "torvik_spearman": 0.98,
         "torvik_teams": 350,
     }
-    assert publish.check_league_gate_record(ok, LEAGUE, 2024) is None
-    for bad in (build.CANDIDATE, None, "other"):
-        assert "estimator" in publish.check_league_gate_record(
-            {**ok, "estimator": bad}, LEAGUE, 2024
+    assert publish.check_league_gate_record(ok, LEAGUE, season) is None
+    for bad in wrong:
+        reason = publish.check_league_gate_record(
+            {**ok, "estimator": bad}, LEAGUE, season
         )
-    assert build.CANDIDATE not in build.ESTIMATORS
+        assert reason is not None and "estimator" in reason
 
 
-def test_a_candidate_cannot_be_written_over_the_published_build(monkeypatch, capsys):
-    argv = ["x", "--league", LEAGUE, "--season", "2013", "--estimator", build.CANDIDATE]
+def test_the_comparison_build_cannot_be_written_over_the_published_one(
+    monkeypatch, capsys
+):
+    argv = ["x", "--league", LEAGUE, "--season", "2013", "--estimator", "no_prior"]
     monkeypatch.setattr(sys, "argv", [*argv, "--out", str(ROOT / "ops" / "out_league")])
     with pytest.raises(SystemExit):
         build.main()

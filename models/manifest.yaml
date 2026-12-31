@@ -7,7 +7,7 @@
 #
 # Honest N/As:
 #   - fingerprints: the inputs are this repo's LIVING published trees
-#     (possessions / team_rosters / name_changes update in-season), so a
+#     (possessions / team_rosters / name_changes / player_box update in-season), so a
 #     code+config fingerprint skip would silently skip retrains after data
 #     republish. No skip; every run recomputes.
 #   - step 6 (commit promoted artifacts): the per-season parquet assets live

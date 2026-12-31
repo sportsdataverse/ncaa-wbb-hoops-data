@@ -17,8 +17,8 @@ tag must be ``gh release create``d first or every upload fails.
 Refusal conditions per season: missing/invalid completion manifest
 (``check_run_manifest``); ``gates_passed`` not literally ``True``;
 ``estimand`` not ``"league"`` in both manifest and every parquet row;
-``estimator`` not one the build publishes (``ESTIMATORS``: a candidate such as
-``pooled_spm`` is refused);
+``estimator`` not the one ``published_estimator`` names for that season (a season
+that fell back to ``flat`` because an input was missing is refused);
 ``external_gate`` neither ``"passed"`` (with a finite ``torvik_spearman``
 at/above the frozen floor and ``torvik_teams >= 250``) nor
 ``"ungated_no_oracle"`` (allowed ONLY for the WBB 2011-2020 allowlist --
@@ -45,10 +45,10 @@ import polars as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_rapm_league import (  # noqa: E402
-    ESTIMATORS,
     MIN_ORACLE_TEAMS,
     SPEARMAN_FLOOR,
     UNGATED_SEASONS,
+    published_estimator,
 )
 from publish_rapm import check_run_manifest  # noqa: E402
 
@@ -62,8 +62,9 @@ def check_league_gate_record(mf: dict, league: str, season: int) -> "str | None"
         return "manifest does not record gates_passed=true"
     if mf.get("estimand") != "league":
         return f"manifest estimand is {mf.get('estimand')!r}, expected 'league'"
-    if mf.get("estimator") not in ESTIMATORS:
-        return f"estimator {mf.get('estimator')!r} is not one of {ESTIMATORS}"
+    expected = published_estimator(league, season)
+    if mf.get("estimator") != expected:
+        return f"estimator {mf.get('estimator')!r}, but {season} publishes {expected!r}"
     ext = mf.get("external_gate")
     if ext == "passed":
         rho = mf.get("torvik_spearman")

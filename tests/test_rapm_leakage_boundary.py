@@ -114,8 +114,8 @@ def test_no_season_after_the_target_is_ever_read(monkeypatch, tmp_path):
 
     future = {s for s in seen if s > TARGET}
     assert not future, f"the fit for {TARGET} read future seasons {sorted(future)}"
-    if LEAGUE in bl.POOLED_LEAGUES:
-        assert chosen["estimator"] == "pooled"
+    if bl.published_estimator(LEAGUE, TARGET) != "flat":
+        assert chosen["estimator"] == bl.published_estimator(LEAGUE, TARGET)
         assert sorted(chosen["pool"]) == [TARGET - 2, TARGET - 1]
         assert seen >= {TARGET - 2, TARGET - 1, TARGET}, (
             "a pooled run must actually read its predecessors"

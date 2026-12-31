@@ -1,6 +1,6 @@
 """The box-score prior for the league-wide RAPM, and how uncertain it is.
 
-``build_rapm_league.py --estimator pooled_spm`` shrinks each player toward what his
+``build_rapm_league.py`` shrinks each player toward what his
 box score predicts instead of toward zero. Three steps, all pure functions of
 frames the build already read:
 
@@ -104,7 +104,7 @@ def _ridge(
 
     On a subset of the rows (:func:`_pick_alpha`'s folds) ``z`` is only nearly
     centred, so the intercept is not quite the unpenalised one. That is the
-    candidate as tested; ``models/REGISTRY.md`` has what it changes.
+    method as tested; ``models/REGISTRY.md`` has what it changes.
     """
     y0 = float(np.average(y, weights=w))
     zw = z * w[:, None]

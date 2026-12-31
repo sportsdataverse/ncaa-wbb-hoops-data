@@ -83,6 +83,14 @@ validation program — and the fitted value is *asserted* at run time, because
 the λ no-op incident (a ridge that silently fit unregularized) is exactly
 the class of bug that survives rank-based checks.
 
+From 2013 on, two more pieces. **Three seasons:** the fit stacks seasons *t−2…t*,
+columns keyed by the cross-season `person_id`, season *s* weighted `0.75^(t−s)`,
+and the result is cut back to season *t*'s players and possessions. **A box score
+prior:** a player is shrunk toward a rating predicted from that season's box scores
+(`ops/rapm_box_prior.py`) instead of toward zero. 2011 and 2012 have no full window
+(2010 fails the usable-possession gate), so each is fitted alone and shrunk toward
+zero.
+
 **Uncertainty.** The producer writes `orapm_se`, `drapm_se` and
 `rapm_net_se` (in every release asset; see *Release status*) — the ridge **posterior** standard errors,
 `sqrt(σ̂² · diag((XᵀWX + λI)⁻¹))`, with σ̂² the possession-weighted residual
@@ -97,6 +105,10 @@ her lineups. The alternative, the frequentist sandwich covariance σ̂²·M(Xᵀ
 the ridge pins at zero, so it is not an interval for the truth — but it is
 exactly what a refit can check, and the producer computes it as the
 calibration instrument for the published SEs (see *Uncertainty* below).
+From 2013 on the prior is centred on the box score prediction, and that prediction is
+itself an estimate, so its sampling variance is carried into all three standard errors
+(`prior_variance=True`). Leaving it out makes the intervals about 35% too narrow, which
+gate 5(d) catches.
 The intercept is treated as fixed (its SE is ≈ 0.14 points per 100).
 
 **Feature engineering lives in the possession construction, not the
@@ -131,7 +143,7 @@ gt_show(
 
 Inputs are this repository's own published trees: `possessions` (the
 stint-level frame the NCAA hoops engine compiles from raw stats.ncaa.org
-bundles), `team_rosters`, and `name_changes`. Seasons 2011–2026; 2010
+bundles), `team_rosters`, `name_changes`, and `player_box` (the box score prior). Seasons 2011–2026; 2010
 exists upstream but fails the usable-possession gate and is excluded by the
 gate rather than a hand list.
 
@@ -374,8 +386,8 @@ is a tier, not a ranking.
 ## Provenance & reproducibility
 
 - **Trained on:** this repository's published `possessions` +
-  `team_rosters` + `name_changes` trees, seasons 2011–2026 (2010 excluded by
-  the usable-possession gate).
+  `team_rosters` + `name_changes` + `player_box` trees, seasons 2011–2026 (2010
+  excluded by the usable-possession gate).
 - **Model:** ridge (λ = 1000, asserted at run time) via the league-blind sdv-py
   `mbb_ncaa_rapm_league` engine (WBB passes its own frames; there is no twin); league-wide stage
   `python/ncaa_wbb_model_01_rapm_league.py`, within-team stage
@@ -401,8 +413,8 @@ is a tier, not a ranking.
 ## Avenues for improvement & open issues
 
 - **Luck adjustment** — 3P% luck-adjusting the target is still open (the other
-  half of this item, informative priors instead of a flat ridge, is answered by
-  the SPM-prior result below).
+  half of this item, informative priors instead of a flat ridge, is the box
+  score prior above).
 - **Resolved (2026-09-01, PR #17):** exact standard errors — the ridge
   posterior SEs are written as `orapm_se` / `drapm_se` / `rapm_net_se`
   (in every release asset since 2026-12-26),
@@ -413,8 +425,9 @@ is a tier, not a ranking.
   sets most of the interval.
 - **Within-team CI** — Path A still requires the raw HTML bundle checkout; a
   store-backed runner would let it join the wired retrain.
-- **Multi-year RAPM (2026-09-02) — measured, better on point estimates, NOT
-  shipped in THIS league, and blocked by a gate rather than by effort.** A
+- **Multi-year RAPM without the prior (2026-09-02): better on point estimates,
+  never published here, because a gate blocks it.** With the box score prior (next
+  item) the pool passes that gate. A
   decayed-weight stacked design (seasons *t−2…t*, columns keyed by the
   cross-season `person_id`, `decay = 0.75`, each season offset to *t*'s scoring
   level) beats the single-season baseline on out-of-sample game-margin MAE by
@@ -431,13 +444,13 @@ is a tier, not a ranking.
   decay to MBB's 0.5 is re-tuning a hyperparameter frozen on the development
   seasons in order to pass a gate; re-pairing the gate against the pooled
   exposure is arguably the estimator-consistent test but cannot be told apart
-  from changing the test until it passes. So it is recorded, not done.
+  from changing the test until it passes. So none of the three was done.
   **But the gain is NOT concentrated in the low-possession tail.** The absolute
   Spearman gain is flat across playing time — +0.015 in the <100-possession bin
   and +0.014 in the 1500+ bin — so there is no possession threshold above which
   it stops helping. It is a uniform variance reduction, not a tail stabiliser.
-- **SPM-prior RAPM (2026-09-02) — measured, better on point estimates, NOT
-  shipped, blocked by gate 5(d).** Shrinking toward a box-score plus/minus
+- **Resolved (measured 2026-12-26): the box score prior.** On 2026-09-02 it was
+  better on point estimates and blocked by gate 5(d), as follows. Shrinking toward a box-score plus/minus
   estimate instead of toward zero is worth **0.239 points per game** of
   out-of-sample margin error and lifts next-season Spearman 0.4497 → 0.4731.
   It fails the sampling-SE split-half calibration frozen on 2026-09-01 (band
@@ -446,8 +459,10 @@ is a tier, not a ranking.
   The engine treats the prior mean `b0` as a fixed constant, so the published
   interval describes `beta − b0` only while `b0` is itself estimated from this
   season's box scores — the shipped intervals would be ~35% too narrow. The gate
-  was not lowered; propagating `Var(b0)` into the posterior covariance is the
-  fix. This lever is worth **nothing** below ~100 possessions here (−0.005
+  was not lowered: `Var(b0)` is now propagated into the posterior covariance. With it
+  the prior on the 3-season pool passes gate 5 and, on 2013, a season never scored
+  before, held-out game margins miss by 0.123 points less than the same pool without
+  the prior (95% 0.078 to 0.168). This lever is worth **nothing** below ~100 possessions here (−0.005
   Spearman), because under ~100 possessions a player's box *rates* are
   themselves noise.
   Full pre-registered design, all three criteria, and the leakage boundaries:
