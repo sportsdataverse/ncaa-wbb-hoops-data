@@ -22,7 +22,8 @@ Notes:
   Reproducing the net interval from the two marginal SEs alone gives the WRONG width (O and D
   for the same player are estimated from the same possessions and are correlated). These are a
   credible interval for the true impact under the ridge prior (a low-minute player sits at
-  ~0 ± σ̂/√λ). The frequentist sandwich COVARIANCE `σ̂²(M − λM²)` — whose SEs are
+  ~0 ± σ̂/√λ in 2011 and 2012, which are fitted alone). From 2013 on the center is the box score
+  prediction instead of 0, and the prediction's own variance is added to each of the three. The frequentist sandwich COVARIANCE `σ̂²(M − λM²)` — whose SEs are
   `sqrt(diag(·))`, with the same +2·cov(O,D) term for net — is computed by the engine only to
   calibrate them (split-half gate 5d); it is not published because it collapses to ~0 for a
   player the ridge pins at zero.

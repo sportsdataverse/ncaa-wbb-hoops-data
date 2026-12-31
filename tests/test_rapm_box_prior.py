@@ -232,7 +232,7 @@ def test_the_published_estimator_of_every_season(league):
     ("season", "right", "wrong"),
     [
         (2012, "flat", ("pooled", "pooled_spm", None)),
-        # "flat" here is a season whose window or box score file was missing.
+        # "flat" here is a season whose 3-season window was incomplete.
         (2024, "pooled_spm", ("flat", "pooled", "other", None)),
     ],
 )
@@ -261,3 +261,61 @@ def test_the_comparison_build_cannot_be_written_over_the_published_one(
     with pytest.raises(SystemExit):
         build.main()
     assert "--out must not be" in capsys.readouterr().err
+
+
+def _files(monkeypatch, tmp_path, box: pl.DataFrame, games) -> None:
+    """Point the build at a box score file holding ``games`` only."""
+    path = tmp_path / "player_box.parquet"
+    box.filter(pl.col("contest_id").is_in(list(games))).write_parquet(path)
+    monkeypatch.setattr(build, "_data_file", lambda *a, **k: path)
+
+
+def test_a_box_score_file_must_hold_the_seasons_games(monkeypatch, tmp_path, box):
+    games = box.get_column("contest_id").unique(maintain_order=True)
+    # the ids as `run_season` passes them for its own season: integers, not text
+    season = pl.DataFrame({"contest_id": games.cast(pl.Int64)})
+    _files(monkeypatch, tmp_path, box, games)
+    assert build.box_games_missing(LEAGUE, 2024, season) is None
+    _files(monkeypatch, tmp_path, box, games[: len(games) // 2])
+    assert "of the games in possessions" in build.box_games_missing(
+        LEAGUE, 2024, season
+    )
+    monkeypatch.setattr(build, "_data_file", lambda *a, **k: tmp_path / "none.parquet")
+    assert "no player_box file" in build.box_games_missing(LEAGUE, 2024, season)
+
+
+@pytest.mark.parametrize("fault", ["half the games", "too early in the season"])
+def test_a_season_without_a_prior_is_held_not_crashed(
+    monkeypatch, tmp_path, capsys, box, fault
+):
+    """The weekly job tells a held season from a broken one by the words GATE FAIL."""
+    games = box.get_column("contest_id").unique(maintain_order=True)
+    half = fault == "half the games"
+    _files(monkeypatch, tmp_path, box, games[: len(games) // 2] if half else games)
+    got = {
+        "resolved": pl.DataFrame({"contest_id": games.cast(pl.Int64)}),
+        "stints": pl.DataFrame({"n_poss": [1]}),
+        "rosters": pl.DataFrame(),
+        "usable_fraction": 0.9,
+        "n_games": len(games),
+    }
+
+    def too_early(*args, **kwargs):
+        raise rbp.NoPriorError("no player has 3 games")
+
+    monkeypatch.setattr(build, "resolve_season", lambda *a, **k: got)
+    monkeypatch.setattr(build, "_cached_season", lambda *a, **k: None)
+    monkeypatch.setattr(
+        build,
+        "choose_estimator",
+        lambda *a, **k: {"estimator": build.BOX_PRIOR, "pool": {}},
+    )
+    monkeypatch.setattr(build, "box_model", lambda *a, **k: {"seasons": [2023]})
+    monkeypatch.setattr(build, "season_box", lambda *a, **k: box)
+    monkeypatch.setattr(build, "box_prior", too_early)
+    out = tmp_path / "out"
+    ok, _ = build.run_season(LEAGUE, 2024, out, pl.DataFrame(), 0.0)
+    said = capsys.readouterr().out
+    assert not ok and "GATE FAIL" in said
+    assert ("of the games" if half else "no player has 3 games") in said
+    assert not list(out.iterdir())

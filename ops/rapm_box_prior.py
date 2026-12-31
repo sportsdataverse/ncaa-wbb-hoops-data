@@ -45,6 +45,10 @@ SHRINK_K = {"mbb": 100.0, "wbb": 0.0}
 MIN_JACKKNIFE_GAMES = 3
 
 
+class NoPriorError(ValueError):
+    """No player has enough games yet to measure the prior's own error."""
+
+
 def person_box(player_box: pl.DataFrame, season_key: pl.DataFrame) -> pl.DataFrame:
     """One season's box rows keyed by ``person_id`` (``season_key``: player_id -> person_id)."""
     assert player_box.schema["player_id"] == season_key.schema["player_id"], (
@@ -265,7 +269,7 @@ def prior_error(
     )
     have = p.drop_nulls()
     if have.is_empty():
-        raise ValueError(
+        raise NoPriorError(
             f"no player has {MIN_JACKKNIFE_GAMES} games with a possession: "
             "there is no prior error to measure or to borrow"
         )

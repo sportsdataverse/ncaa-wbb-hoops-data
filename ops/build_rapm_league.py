@@ -3,7 +3,7 @@
 Stages 1-2 of the league-RAPM chain (``ops/publish_rapm_league.py`` is
 stage 3)::
 
-    possessions + team_rosters + name_changes (this repo's published trees)
+    possessions + team_rosters + name_changes + player_box (this repo's published trees)
       -> mbb_ncaa_floor_names  (xwalk -> alias expansion -> name links)
       -> mbb_ncaa_rapm_input   (slot resolution)
       -> mbb_ncaa_rapm_league  (matchup stints -> sparse joint O/D ridge)
@@ -179,6 +179,10 @@ SEASONS = list(range(2011, 2027))
 #: NEVER lowered to make a season pass.
 SPEARMAN_FLOOR = {"mbb": 0.93, "wbb": 0.89}
 USABLE_FRACTION_FLOOR = 0.65
+#: Share of a season's possession games the box score file must hold before a box prior is
+#: built from it. Every season of 2010-2027 has 99.5% or more in both leagues
+#: (2026-12-30), so a miss means one file was refreshed without the other.
+BOX_GAMES_FLOOR = 0.95
 INTERCEPT_BAND = {"mbb": (95.0, 112.0), "wbb": (83.0, 98.0)}
 HCA_BAND = (1.0, 4.0)
 MIN_ORACLE_TEAMS = 250
@@ -552,6 +556,27 @@ def season_box(league: str, season: int, bridge: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def box_games_missing(
+    league: str, season: int, possessions: pl.DataFrame
+) -> "str | None":
+    """Why ``season``'s box score file can't carry a prior, or None when it can."""
+    f = _data_file(league, "player_box", season)
+    if not f.is_file():
+        return f"no player_box file for {season}, which the box prior needs"
+    # text in both files, but a season prepared for a fit holds the ids as integers
+    games, box = (
+        d.get_column("contest_id").cast(pl.Int64).unique()
+        for d in (possessions, pl.read_parquet(f, columns=["contest_id"]))
+    )
+    share = float(games.is_in(box.implode()).mean() or 0.0)
+    if share < BOX_GAMES_FLOOR:
+        return (
+            f"player_box {season} has {share:.4f} of the games in possessions "
+            f"< {BOX_GAMES_FLOOR}"
+        )
+    return None
+
+
 def box_model(league: str, season: int, bridge: pl.DataFrame, cache: dict) -> dict:
     """The box model for ``season``: earlier seasons' box rates on their one-season RAPM.
 
@@ -652,6 +677,19 @@ def run_season(
     )
     spm, box = None, None
     if estimator == BOX_PRIOR:
+        for s in range(season - rapm_box_prior.SPM_TARGET_SEASONS, season + 1):
+            used = resolved
+            if s != season:
+                past = _cached_season(league, s, bridge, cache)
+                if past is None or past["usable_fraction"] < USABLE_FRACTION_FLOOR:
+                    continue
+                used = pl.read_parquet(
+                    _data_file(league, "possessions", s), columns=["contest_id"]
+                )
+            why = box_games_missing(league, s, used)
+            if why:
+                _fail(season, why)
+                return False, rec
         spm = box_model(league, season, bridge, cache)
         box = season_box(league, season, bridge)
         rec["box_model_seasons"] = spm["seasons"]
@@ -667,7 +705,11 @@ def run_season(
             prior_variance=True,
         )
 
-    players_all, info = solve(design, resolved, fit_stints)
+    try:
+        players_all, info = solve(design, resolved, fit_stints)
+    except rapm_box_prior.NoPriorError as err:  # the first days of a season
+        _fail(season, str(err))
+        return False, rec
     # Assert the pool reached the SOLVER, not just the label. A first cut of this
     # change reported estimator="pooled" for sixteen seasons while every design
     # was the single-season one, and the only symptom was a sigma2 that matched
@@ -976,7 +1018,8 @@ def write_card(league: str, out_dir: Path) -> Path:
         "sweep": f"local --all run of python/{stem}_model_01_rapm_league.py",
         "lambda": float(DEFAULT_RIDGE_LAMBDA),
         "se": (
-            "posterior sqrt(sigma2 * diag((X'WX + lambda I)^-1)) published; "
+            "posterior sqrt(sigma2 * diag((X'WX + lambda I)^-1)) published, plus the "
+            "box prior's own variance where the estimator is pooled_spm; "
             "sampling sqrt(diag(sigma2 * (M - lambda M^2))) drives the split-half gate"
         ),
         "seasons": seasons,

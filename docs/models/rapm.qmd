@@ -394,7 +394,8 @@ is a tier, not a ranking.
   `python/ncaa_wbb_model_02_rapm_within_team.py` (manual by design — needs
   the raw HTML bundle checkout).
 - **Standard errors:** posterior `sqrt(σ̂²·diag((XᵀWX+λI)⁻¹))` from one dense
-  Cholesky inverse of the (2P+1)-square penalized Gram matrix (≈10k, seconds);
+  Cholesky inverse of the (2P+1)-square penalized Gram matrix (≈10k, seconds),
+  with the box prior's own variance added from 2013 on;
   the sampling SE `sqrt(diag(σ̂²(M − λM²)))` — `σ̂²(M − λM²)` is the sampling
   COVARIANCE matrix — comes from the same inverse and drives the
   split-half calibration gate (gate 5). Engine: sdv-py
