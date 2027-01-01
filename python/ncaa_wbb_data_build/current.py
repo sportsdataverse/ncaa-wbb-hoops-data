@@ -8,6 +8,7 @@ The production cron lock serializes publishers across the two leagues.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -34,6 +35,10 @@ _NEXT = ".sdv-next"
 _OLD = ".sdv-previous"
 
 
+def _public_name(name: str) -> str:
+    return name.removesuffix(_NEXT).removesuffix(_OLD)
+
+
 class Releases:
     def __init__(self, repo: str = DEFAULT_REPO) -> None:
         self.repo = repo
@@ -44,11 +49,10 @@ class Releases:
             ["api", f"repos/{self.repo}/releases/{path}", "--include", *args]
         )
 
-    def listing(self, tag: str) -> dict[str, dict]:
-        # Current-season tags already exist. Even a 404 must stop this run.
+    def _read(self, path: str) -> dict:
         for attempt in range(3):
             try:
-                release = json.loads(self._api(f"tags/{tag}"))
+                data = json.loads(self._api(path))
                 break
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
                 if attempt == 2 or (
@@ -57,13 +61,48 @@ class Releases:
                 ):
                     raise
                 time.sleep(5 * (attempt + 1))
+        return data
+
+    def listing(self, tag: str) -> dict[str, dict]:
+        # Current-season tags already exist. Even a 404 must stop this run.
+        release = self._read(f"tags/{tag}")
         if release["tag_name"] != tag or release["draft"] or release["prerelease"]:
             raise GhUnavailable(f"{tag}: expected a published release")
         return {asset["name"]: asset for asset in release["assets"]}
 
     def rename(self, asset: int, name: str) -> None:
-        time.sleep(1)  # serialize content-generating requests
-        self._api(f"assets/{asset}", "-X", "PATCH", "-f", f"name={name}")
+        # PATCH can commit even when gh exits nonzero. This also applies
+        # to rollback. Never infer success from the destination name alone.
+        path = f"assets/{asset}"
+        for attempt in range(3):
+            time.sleep(1)
+            try:
+                self._api(path, "-X", "PATCH", "-f", f"name={name}")
+                return
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                # Log only a status code, never headers, URLs or response bodies.
+                timeout = isinstance(exc, subprocess.TimeoutExpired)
+                error = "" if timeout else exc.stderr or ""
+                status = re.search(r"HTTP(?:/\S+)?\s+(\d{3})\b", error)
+                reason = "timeout" if timeout else "gh error"
+                if status:
+                    reason = "HTTP " + status[1]
+                log.warning("Checking asset %d after PATCH %s", asset, reason)
+                remote = self._read(path)
+                if (
+                    remote["id"] != asset
+                    or remote["state"] != "uploaded"
+                    or _public_name(remote["name"]) != _public_name(name)
+                ):
+                    raise RuntimeError(
+                        f"Unexpected asset metadata for {asset}"
+                    ) from exc
+                if remote["name"] == name:
+                    log.info("Confirmed rename of asset %d to %s", asset, name)
+                    return
+                if attempt == 2 or not (timeout or _is_transient(error + " " + reason)):
+                    raise
+                time.sleep(5 * (attempt + 1))
 
     def delete(self, asset: int) -> None:
         time.sleep(1)

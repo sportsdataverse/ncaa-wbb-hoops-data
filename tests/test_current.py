@@ -327,3 +327,88 @@ def test_metadata_only_recovery_preserves_matching_data(batch, suffix):
     assert store.tags[tag][name]["state"] == "uploaded"
     assert not any(".sdv-" in n for n in store.tags[tag])
     assert all(n.startswith("timestamp.") for n in store.writes)
+
+
+@pytest.mark.parametrize("target", ["schedule.parquet", "schedule.rds.sdv-next"])
+def test_lost_promotion_or_rollback_response_is_reconciled(monkeypatch, target):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if "PATCH" in cmd:
+            return result(1, err="gh: HTTP 502")
+        return result(out=json.dumps({"id": 42, "name": target, "state": "uploaded"}))
+
+    monkeypatch.setattr(github.time, "sleep", lambda _: None)
+    monkeypatch.setattr(github.subprocess, "run", run)
+    current.Releases().rename(42, target)
+    assert len(calls) == 2
+    assert calls[0][2].endswith("assets/42")
+    assert calls[1] == calls[0][:4]
+
+
+@pytest.mark.parametrize("failure", ["timeout", "HTTP 503"])
+def test_transient_patch_retries_only_after_readback(monkeypatch, failure):
+    calls = []
+    sleeps = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if len(calls) == 1:
+            if failure == "timeout":
+                raise subprocess.TimeoutExpired(cmd, 180)
+            return result(1, err=failure)
+        if "PATCH" in cmd:
+            return result()
+        return result(
+            out=json.dumps(
+                {"id": 42, "name": "schedule.rds.sdv-next", "state": "uploaded"}
+            )
+        )
+
+    monkeypatch.setattr(github.time, "sleep", sleeps.append)
+    monkeypatch.setattr(github.subprocess, "run", run)
+    current.Releases().rename(42, "schedule.rds")
+    assert calls == [calls[0], calls[0][:4], calls[0]]
+    assert sleeps == [1, 5, 1]
+
+
+@pytest.mark.parametrize(
+    "error,attempts", [("HTTP 403", 1), ("HTTP 422", 1), ("HTTP 502", 3)]
+)
+def test_patch_failure_is_bounded_and_propagated(monkeypatch, error, attempts):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if "PATCH" in cmd:
+            return result(1, err=error)
+        return result(
+            out=json.dumps({"id": 42, "name": "file.sdv-next", "state": "uploaded"})
+        )
+
+    monkeypatch.setattr(github.time, "sleep", lambda _: None)
+    monkeypatch.setattr(github.subprocess, "run", run)
+    with pytest.raises(subprocess.CalledProcessError):
+        current.Releases().rename(42, "file")
+    assert len(calls) == attempts * 2
+
+
+@pytest.mark.parametrize(
+    "change", [{"id": 41}, {"name": "unrelated"}, {"state": "starter"}]
+)
+def test_ambiguous_patch_rejects_unexpected_readback(monkeypatch, change):
+    responses = iter(
+        [
+            result(1, err="HTTP 502"),
+            result(
+                out=json.dumps(
+                    {"id": 42, "name": "file", "state": "uploaded", **change}
+                )
+            ),
+        ]
+    )
+    monkeypatch.setattr(github.time, "sleep", lambda _: None)
+    monkeypatch.setattr(github.subprocess, "run", lambda *a, **kw: next(responses))
+    with pytest.raises(RuntimeError, match="Unexpected asset metadata"):
+        current.Releases().rename(42, "file")
