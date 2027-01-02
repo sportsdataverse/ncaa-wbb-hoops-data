@@ -1,6 +1,6 @@
 """The box-score prior for the league-wide RAPM, and how uncertain it is.
 
-``build_rapm_league.py --estimator pooled_spm`` shrinks each player toward what his
+``build_rapm_league.py`` shrinks each player toward what his
 box score predicts instead of toward zero. Three steps, all pure functions of
 frames the build already read:
 
@@ -43,6 +43,10 @@ SHRINK_K = {"mbb": 100.0, "wbb": 0.0}
 #: Below this many games a player's own jackknife is unusable; the league's
 #: possession-weighted variance stands in.
 MIN_JACKKNIFE_GAMES = 3
+
+
+class NoPriorError(ValueError):
+    """No player has enough games yet to measure the prior's own error."""
 
 
 def person_box(player_box: pl.DataFrame, season_key: pl.DataFrame) -> pl.DataFrame:
@@ -104,7 +108,7 @@ def _ridge(
 
     On a subset of the rows (:func:`_pick_alpha`'s folds) ``z`` is only nearly
     centred, so the intercept is not quite the unpenalised one. That is the
-    candidate as tested; ``models/REGISTRY.md`` has what it changes.
+    method as tested; ``models/REGISTRY.md`` has what it changes.
     """
     y0 = float(np.average(y, weights=w))
     zw = z * w[:, None]
@@ -265,7 +269,7 @@ def prior_error(
     )
     have = p.drop_nulls()
     if have.is_empty():
-        raise ValueError(
+        raise NoPriorError(
             f"no player has {MIN_JACKKNIFE_GAMES} games with a possession: "
             "there is no prior error to measure or to borrow"
         )

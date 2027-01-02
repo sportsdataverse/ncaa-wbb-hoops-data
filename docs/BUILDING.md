@@ -206,13 +206,18 @@ across its own players, a different estimand from league-wide RAPM. It has no ou
 ## League-wide RAPM (`ops/build_rapm_league.py`)
 
 The LEAGUE-WIDE estimand ("Path B") -- one joint O/D ridge per season over
-all D-I possessions (men's seasons with two usable seasons before them pool all
-three, weighted 0.25, 0.5 and 1; women's seasons are fitted alone), published to `ncaa_{lg}_rapm` (the within-team dataset
-above is a different estimand and a different tag; every league row carries
+all D-I possessions. A season with two usable seasons before it (2013 onward) pools all
+three (each year back counts 0.5 as much for men, 0.75 for women) and shrinks each player
+toward a rating predicted from box scores; 2011 and 2012 are fitted alone. Published to
+`ncaa_{lg}_rapm` (the within-team dataset above is a different estimand and a different tag; every league row carries
 `estimand="league"`). Reads this repo's published `possessions` +
-`team_rosters` + `name_changes` trees and the sdv-py modules
+`team_rosters` + `name_changes` + `player_box` trees and the sdv-py modules
 `mbb_ncaa_rapm_input` (identity) + `mbb_ncaa_rapm_league` (stints + solver;
 league-blind -- WBB passes its own frames).
+
+Games stats.ncaa.org lists twice under two contest ids are left out once, by
+`REPEATED_CONTESTS`. The build prints any other pair of the same teams on one day:
+check whether it is a repeat or a real doubleheader before adding it.
 
 ```sh
 # stages 1-2: build + gates + completion manifest (per season or --all)
@@ -224,11 +229,11 @@ uv run python ops/publish_rapm_league.py --league wbb
 uv run python ops/publish_rapm_league.py --league wbb --publish
 ```
 
-`--estimator pooled_spm` builds an unpublished candidate instead: three seasons for either
-league, shrunk toward a box-score prior (`ops/rapm_box_prior.py`; also reads `player_box`).
-It writes to `ops/out_league_pooled_spm`, and the publisher refuses every season recorded as
-`pooled_spm`. A season without a full window falls back to `flat`, the fit that is published
-anyway, so never point `--rapm-dir` at that folder. See `models/REGISTRY.md`.
+The box score prior is `ops/rapm_box_prior.py`, which also reads `player_box`.
+`--estimator no_prior` builds the method published before it, for comparison: men's 3-season
+pool without the prior, women's seasons fitted alone. It writes to `ops/out_league_no_prior`,
+and the publisher refuses a season built with any other method than the default one for that
+season. See `models/REGISTRY.md`.
 
 Publishing is gated, floors frozen from the observed 2026-08-24 validation
 sweep and NEVER lowered (`--min-spearman` may only raise): usable-possession

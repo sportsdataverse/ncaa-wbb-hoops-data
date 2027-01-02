@@ -48,6 +48,8 @@ jobs:
             wbb/possessions
             wbb/team_rosters
             wbb/name_changes
+            wbb/player_box
+            docs/models
             pyproject.toml
             uv.lock
 
@@ -80,5 +82,6 @@ jobs:
           path: |
             wehoop-dev/ncaa-wbb-hoops-data/ops/out_league/**
             wehoop-dev/ncaa-wbb-hoops-data/models/ledger.jsonl
+            wehoop-dev/ncaa-wbb-hoops-data/docs/models/ncaa_wbb_rapm_card.json
           if-no-files-found: warn
           retention-days: 30

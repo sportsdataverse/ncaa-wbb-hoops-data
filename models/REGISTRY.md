@@ -8,7 +8,7 @@ only RAISE them. `tests/test_model_registry.py` keeps this table in lockstep.
 
 | model | artifact(s) | release tag | training data | fitting script | gates at publish | last retrain | cadence |
 |---|---|---|---|---|---|---|---|
-| League-wide RAPM (Path B — `estimand` = every D-I player on one scale) | per-season parquet, **55 assets**; additive columns `orapm_se` / `drapm_se` / `rapm_net_se` (ridge-posterior SEs, 2026-09-01; in every asset, 2011–2027, since the 2026-12-26 republish); **estimator (2026-09-02)** = the **flat single-season ridge** — pooling is measured and better on point estimates but fails gate 5(b) here (see below), so this league is NOT in `POOLED_LEAGUES` | `ncaa_wbb_rapm` | this repo's published `possessions` + `team_rosters` + `name_changes` trees, 2011–2027 (2010 excluded by gate 1, not by a season list) | `ops/build_rapm_league.py` (stages 1–2) → `ops/publish_rapm_league.py` (stage 3) | publish-blocking, a failed season writes NOTHING: usable-possession ≥ **0.65** (obs 2011+ min 0.7609); intercept era band **[83, 98]** (obs 87.31–92.80) + hca **[1.0, 4.0]** — scale-bug catchers Spearman can't see; Torvik external: ≥ 250 joined teams AND Spearman(team_net, adjem) ≥ **0.89** (obs min 0.9039, the 2021 COVID season); **WBB 2011–2020 are `UNGATED_SEASONS`** (Torvik has no women's ratings pre-2021) — still under gates 1–2, marked `external_gate="ungated_no_oracle"` in the manifest; **SE gate (2026-09-01)**: σ̂² era band **[10000, 14000]** (obs 11,634–12,408), with the pooled band **[10000, 14000]** re-derived from the 14-season 2026-09-02 pooled sweep (obs 11,742.7 in 2013 – 12,400.3 in 2026) but unused here, Spearman(poss, rapm_net_se) ≤ **−0.80** (obs −0.950 to −0.872), top-decile median SE < bottom-decile, split-half (odd/even games) coverage ≥ **0.95** under the posterior SE (obs ≥ 0.9995) and in **[0.92, 0.98]** under the sampling SE for O/D/net (obs 0.9397–0.9563, nominal 0.954) | 2026-09-01 (SE columns; coefficients unchanged); 2026-12-26 (all seasons, on the rebuilt game files) | annual cron + dispatch (`.github/workflows/ncaa_wbb_models.yml`) via `python/ncaa_wbb_model_01_rapm_league.py` |
+| League-wide RAPM (Path B — `estimand` = every D-I player on one scale) | per-season parquet, **55 assets**; additive columns `orapm_se` / `drapm_se` / `rapm_net_se` (ridge-posterior SEs, 2026-09-01; in every asset, 2011–2027, since the 2026-12-26 republish); **estimator** = the **box score prior on the decayed-weight 3-season pool** (`pooled_spm`, `decay = 0.75`, seasons *t−2…t*, columns keyed by the cross-season `person_id`, sliced back to season-*t* players and season-*t* exposure; `ops/rapm_box_prior.py`) for 2013+; 2011–2012 keep the flat single-season ridge (no full window) | `ncaa_wbb_rapm` | this repo's published `possessions` + `team_rosters` + `name_changes` + `player_box` trees, 2011–2027 (2010 excluded by gate 1, not by a season list) | `ops/build_rapm_league.py` (stages 1–2) → `ops/publish_rapm_league.py` (stage 3) | publish-blocking, a failed season writes NOTHING: usable-possession ≥ **0.65** (obs 2011+ min 0.7609); intercept era band **[83, 98]** (obs 87.31–92.80) + hca **[1.0, 4.0]** — scale-bug catchers Spearman can't see; Torvik external: ≥ 250 joined teams AND Spearman(team_net, adjem) ≥ **0.89** (obs min 0.9039, the 2021 COVID season); **WBB 2011–2020 are `UNGATED_SEASONS`** (Torvik has no women's ratings pre-2021) — still under gates 1–2, marked `external_gate="ungated_no_oracle"` in the manifest; **SE gate (2026-09-01)**: σ̂² era band **[10000, 14000]** (obs 11,634–12,408), with the pooled band **[10000, 14000]** re-derived from the 14-season 2026-09-02 pooled sweep (obs 11,742.7 in 2013 – 12,400.3 in 2026) but unused here, Spearman(poss, rapm_net_se) ≤ **−0.80** (obs −0.950 to −0.872), top-decile median SE < bottom-decile, split-half (odd/even games) coverage ≥ **0.95** under the posterior SE (obs ≥ 0.9995) and in **[0.92, 0.98]** under the sampling SE for O/D/net (obs 0.9397–0.9563, nominal 0.954) | 2026-09-01 (SE columns; coefficients unchanged); 2026-12-26 (all seasons, on the rebuilt game files) | annual cron + dispatch (`.github/workflows/ncaa_wbb_models.yml`) via `python/ncaa_wbb_model_01_rapm_league.py` |
 | Within-team RAPM (Path A — apportions one team's performance across its players) | per-season parquet, **55 assets** | `ncaa_wbb_rapm_within_team` | raw NCAA HTML bundles via the sdv-py hoop-explorer engine (`wbb_rapm.build_player_context` + ridge), ES lineup buckets rebuilt from the parse chain | `ops/build_rapm.py` → `ops/publish_rapm.py` | shape proven by the committed e2e lineup-aggregation test in sdv-py; **different estimand** from league-wide — `estimand` column stamped into every row; no Torvik gate (not comparable) | 2026-08-24 | manual by design via `python/ncaa_wbb_model_02_rapm_within_team.py` — needs the raw NCAA HTML bundle checkout, not runner-friendly |
 
 Notes:
@@ -22,7 +22,8 @@ Notes:
   Reproducing the net interval from the two marginal SEs alone gives the WRONG width (O and D
   for the same player are estimated from the same possessions and are correlated). These are a
   credible interval for the true impact under the ridge prior (a low-minute player sits at
-  ~0 ± σ̂/√λ). The frequentist sandwich COVARIANCE `σ̂²(M − λM²)` — whose SEs are
+  ~0 ± σ̂/√λ in 2011 and 2012, which are fitted alone). From 2013 on the center is the box score
+  prediction instead of 0, and the prediction's own variance is added to each of the three. The frequentist sandwich COVARIANCE `σ̂²(M − λM²)` — whose SEs are
   `sqrt(diag(·))`, with the same +2·cov(O,D) term for net — is computed by the engine only to
   calibrate them (split-half gate 5d); it is not published because it collapses to ~0 for a
   player the ridge pins at zero.
@@ -38,12 +39,16 @@ Notes:
 - WBB is HALVES before season 2016 (the quarters model silently empties those
   seasons) — inherited by everything downstream of `possessions`.
 
-## Candidate, NOT published: the box prior on the 3-season pool (2026-12-26)
+## Adopted: the box prior on the 3-season pool (measured 2026-12-26)
 
-`ops/build_rapm_league.py --estimator pooled_spm` builds it for either league; the publisher
-refuses every season recorded as `pooled_spm`, and it writes no evaluation card. It is the pool
-above, shrunk toward a box-score prior (`ops/rapm_box_prior.py`) with the prior's own error
-added to every standard error. That error was the missing piece in the 2026-09-02 result below.
+The published estimator from 2013 on is `pooled_spm`: a decayed-weight pool of seasons *t−2…t*
+(`decay = 0.75`), shrunk toward a box-score prior (`ops/rapm_box_prior.py`) instead of toward
+zero, with the prior's own error added to every standard error. That error was the missing piece in the 2026-09-02 result below.
+`ops/build_rapm_league.py --estimator no_prior` still builds the method published before, for
+comparison (each season fitted alone); it writes to its own folder and no evaluation card.
+`publish_rapm_league.py` refuses a season built with any other method than the one
+`published_estimator()` names for it. A season kept on the previous method has to be listed in
+`PREVIOUS_METHOD_SEASONS`; a gate failure never switches the method by itself.
 
 This repo's own sweep (2011 to 2026, 2026-12-27) passes every gate in all 16 seasons (2011 to
 2020 have no Torvik figure to check against). 2011 and 2012 have no full window and fall back
@@ -63,15 +68,15 @@ Scored once, on 2013, the one season never scored before, under a rule written b
 (sportsdataverse-py `tools/models/cbb_rapm_prior_se/compare.py`): held-out game margins miss by
 0.059 points less for men (95% 0.031 to 0.086) and 0.123 less for women (0.078 to 0.168) than
 the same pool without the prior. Gate 5(b) stays as it is; women's pool fails it in 2020, 2021
-and 2024 without the prior and passes every season with it. Publishing it is a republish and
-the owner's decision.
+and 2024 without the prior and passes every season from 2013 to 2026 with it (sweep of
+2026-12-27). A season in progress sits close to the ceiling, so it can be held for a week.
 
-## Evaluated, NOT adopted here: multi-year pooling and the SPM prior (2026-09-02)
+## Evaluated 2026-09-02, not adopted then: pooling alone, and the SPM prior without its own error
 
 Both levers measured better than the flat baseline on point estimates (PR #19: pooling
 0.280 pts/game of out-of-sample margin error, the SPM prior 0.239, better in 10/10
-seasons with CIs excluding zero). MBB turned pooling on; **WBB has not**, and neither
-lever is adopted here. Two frozen publish gates say so:
+seasons with CIs excluding zero). MBB turned pooling on; **WBB did not**, and neither
+lever is published on its own here. Two frozen publish gates say so:
 
 1. **Pooling fails gate 5(b)** — Spearman(possessions, `rapm_net_se`) ≤ **−0.80**. A
    14-season `--all --survey` sweep of the pooled estimator measures
@@ -97,9 +102,8 @@ The pooled σ̂² band was still derived, so it is on record if WBB ever qualifi
 ±12.5%-and-round-outward rule that reproduces the flat band exactly from its own
 extremes. The band is NOT the blocker; gate 5(b) is.
 
-This repo therefore publishes exactly what it published before — the flat single-season
-ridge, through the pre-2026-09-02 code path — and `ops/build_rapm_league.py` carries the
-pooled machinery, the leakage test and the recorded measurements.
+Together, and with the prior's own error in the standard errors, the two levers pass both
+gates: that is the adopted estimator above.
 
 ## Operability (Track C steps 2–6)
 
